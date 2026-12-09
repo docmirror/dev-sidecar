@@ -111,6 +111,15 @@ module.exports = {
   },
   mac: {
     icon: './build/mac/icon.icns',
+    // macOS 15+（Sequoia 起）的「本地网络」隐私权限按发起连接的进程归因。
+    // mitmproxy 子进程的 fork 已在 core（modules/server）显式指定 execPath 为主程序
+    // 二进制，不再跑在 Helper 里，授权与主 app 一致；这里的用途声明写进主包 Info.plist
+    // 即可触发弹框。Helper 包的补充写入见 pkg/after-pack.cjs（保底，覆盖其他归因路径）。
+    // 注：本地构建为 ad-hoc 签名，TCC 授权记录随每次构建的 CDHash 变化而失效；
+    // 正式发版请配置 Developer ID（CSC_NAME）签名，授权才能跨版本保持。
+    extendInfo: {
+      NSLocalNetworkUsageDescription: 'DevSidecar 需要访问本地网络，以代理局域网内的开发站点与服务。',
+    },
     target: isCI
       ? [
           { target: 'dmg', arch: ['x64', 'arm64'] },
