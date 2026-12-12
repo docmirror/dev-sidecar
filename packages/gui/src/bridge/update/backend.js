@@ -7,9 +7,7 @@ import electron from '../../electron.js'
 const { ipcMain, net, session } = electron
 import electronUpdater from 'electron-updater'
 const { autoUpdater } = electronUpdater
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
-const pkg = require('../../../package.json')
+import pkg from '../../../package.json'
 import appPathUtil from '../../utils/util.apppath.js'
 import log from '../../utils/util.log.gui.js'
 import { isNewVersion } from '@blue-frontier/dev-sidecar/src/utils/util.version.js'

@@ -2,9 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { createRequire } from 'node:module'
-
-const require = createRequire(import.meta.url)
+import * as jsonApi from '@blue-frontier/mitmproxy/src/json'
 
 function readUserConfig () {
   const userBase = path.join(process.env.USERPROFILE || process.env.HOME || '/', '.dev-sidecar')
@@ -21,7 +19,6 @@ function readUserConfig () {
   } catch {
     // json5 配置：使用 mitmproxy 同款解析器
     try {
-      const jsonApi = require('@blue-frontier/mitmproxy/src/json')
       return jsonApi.parse(raw)
     } catch {
       return null

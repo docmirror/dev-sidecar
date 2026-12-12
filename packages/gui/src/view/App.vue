@@ -1,7 +1,7 @@
 <script>
 import * as Icons from '@ant-design/icons-vue';
 
-import { ipcRenderer } from 'electron'
+const { ipcRenderer } = window.electron
 import createMenus from '@/view/router/menu'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { appliedTheme, initTheme, getAntThemeConfig } from './composables/theme'

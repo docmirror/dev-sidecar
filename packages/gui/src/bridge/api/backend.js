@@ -2,15 +2,12 @@ import fs from 'node:fs'
 // 内核身份（构建期烘焙的提交 SHA），供底栏展示；内核 version 已废弃，不展示
 import { KERNEL_SHA_FULL, KERNEL_SHA_SHORT } from '../../generated/kernel-info.js'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import DevSidecar from '@blue-frontier/dev-sidecar'
 import electron from '../../electron.js'
 const { app, ipcMain, shell } = electron
 import lodash from 'lodash'
 import jsonApi from '@blue-frontier/mitmproxy/src/json.js'
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
-const pk = require('../../../package.json')
+import pk from '../../../package.json'
 import configLoader from '@blue-frontier/dev-sidecar/src/config/local-config-loader.js'
 import loggerFactory from '@blue-frontier/dev-sidecar/src/utils/util.logger.js'
 import log from '../../utils/util.log.gui.js'
@@ -18,10 +15,14 @@ import dateUtil from '@blue-frontier/dev-sidecar/src/utils/util.date.js'
 import coreConfig from '@blue-frontier/dev-sidecar/src/config/index.js'
 import serviceGroup from '@blue-frontier/dev-sidecar/src/service-group.js'
 import { installRootCa as installRootCaIntoStore, openFile } from './root-ca.js'
+import * as securityMigrate from '@blue-frontier/dev-sidecar/src/utils/util.security-migrate'
+import { redactLogDir } from '@blue-frontier/dev-sidecar/src/utils/util.redact-logs'
+import { resolveMitmproxyPath } from '../../utils/util.mitmproxy-path.js'
 
 const { defaultConfig: coreDefaultConfig } = coreConfig
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const mitmproxyPath = path.join(__dirname, '../mitmproxy.js')
+// 迁移到 electron-vite 后主进程统一打包进 out/main，相对源码目录的路径不再成立，
+// 统一由 util.mitmproxy-path 按构建产物布局解析
+const mitmproxyPath = resolveMitmproxyPath()
 // extra/ 在打包后位于 resources/extra（extraResources，asar 外）；开发时在项目根 extra/
 // 不能用 getAppPath()：打包后它是 app.asar，exe 在 asar 内无法执行
 process.env.DS_EXTRA_PATH = app.isPackaged
@@ -115,13 +116,11 @@ const localApi = {
     },
     /** 迁移 2.2.0 → 3.0.0（migrations/v3.0.0）：密钥入 SecretStore，删明文 */
     async securityMigrate () {
-      const migrate = require('@blue-frontier/dev-sidecar/src/utils/util.security-migrate')
-      return migrate.runMigration_to3_0_0()
+      return securityMigrate.runMigration_to3_0_0()
     },
     /** 一键脱敏历史日志 */
     async redactLogs () {
       const dir = loggerFactory.getLogDir()
-      const { redactLogDir } = require('@blue-frontier/dev-sidecar/src/utils/util.redact-logs')
       return redactLogDir(dir)
     },
     getSystemPlatform (throwIfUnknown = false) {

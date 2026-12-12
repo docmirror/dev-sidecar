@@ -2,13 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
 import AdmZip from 'adm-zip'
 import electron from '../../electron.js'
 import log from '../../utils/util.log.gui.js'
-
-const require = createRequire(import.meta.url)
-const pkg = require('../../../package.json')
+import pkg from '../../../package.json'
 
 /**
  * 人类可读的系统版本：win32/x64 这种只说明平台和架构，用户看不懂，

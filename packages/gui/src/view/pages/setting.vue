@@ -1,5 +1,5 @@
 <script>
-import { ipcRenderer } from 'electron'
+const { ipcRenderer } = window.electron
 import { ProfileOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons-vue'
 import Plugin from '../mixins/plugin'
 import { setThemeMode } from '../composables/theme'

@@ -1,4 +1,4 @@
-import { ipcRenderer, shell } from 'electron'
+const { ipcRenderer, shell } = window.electron
 import lodash from 'lodash'
 
 let inited = false
