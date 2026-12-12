@@ -724,82 +724,453 @@ body {
   }
 }
 
-/* JSON 编辑器暗色适配（仅在暗色主题下生效） */
+/* ==================== JSON 编辑器（jsoneditor）暗色适配 ====================
+ * jsoneditor 只自带亮色皮肤，这里在暗色主题下整体复写。
+ * 两个注意点：
+ *   1. 右键菜单 / 弹窗是挂载到 document.body 上的，不能只在 .json-editor-wrapper 里做作用域；
+ *   2. 编辑器组件样式、以及 code 模式下 Ace 主题的样式都是运行时注入到 <head> 的，
+ *      因此覆盖规则统一带 `[data-theme='dark']` 前缀来提升优先级，避免被后注入的样式盖掉。
+ */
 [data-theme='dark'] {
-  .jsoneditor-vue {
-    /* 整个编辑框 */
-    div.jsoneditor {
-      background-color: var(--bg-highlight);
-      border: none;
+  /* ---------------- 外壳 ---------------- */
+  div.jsoneditor {
+    color: var(--text-primary);
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+  }
+
+  /* ---------------- 顶部工具栏 ---------------- */
+  div.jsoneditor-menu {
+    color: var(--text-primary);
+    background-color: var(--bg-highlight);
+    border-bottom: 1px solid var(--border-color-strong);
+  }
+
+  .jsoneditor-menu > button,
+  .jsoneditor-menu > .jsoneditor-modes > button {
+    color: var(--text-primary);
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.24);
     }
 
-    /* 头部菜单栏 */
-    div.jsoneditor-menu {
-      background-color: var(--bg-highlight);
-      border-color: var(--bg-highlight);
-    }
-
-    /* 内容区域左边：行号 */
-    .ace_gutter {
-      background-color: #444;
-
-      .ace_gutter-cell {
-        color: #aaa;
-      }
-    }
-
-    /* 内容区域右边：JSON内容 */
-    .ace_scroller {
-      background-color: #555;
-    }
-
-    /* key的颜色 */
-    .ace_variable,
-    .ace_text-layer {
-      color: #eee;
-    }
-
-    /* 字符串值的颜色 */
-    .ace_string,
-    .ace_cjk {
-      color: #a6eaa6;
-    }
-
-    /* 数字的颜色 */
-    .ace_constant.ace_numeric {
-      color: #ec9999;
-    }
-
-    /* 布尔值的颜色 */
-    .ace_constant.ace_language {
-      color: #f4c995;
-    }
-
-    /* 当前行高亮样式 */
-    .ace_gutter-active-line,
-    .ace_marker-layer .ace_active-line {
-      background-color: #838774;
-    }
-
-    /* 选中行高亮样式 */
-    .ace-jsoneditor {
-      .ace_marker-layer .ace_selection {
-        background-color: #8b2929;
-      }
-
-      /* 光标颜色 */
-      .ace_cursor {
-        border-left-color: #ddd;
-      }
-    }
-
-    /* 搜索结果 */
-    .ace-jsoneditor .ace_marker-layer .ace_selected-word {
-      border-color: #8b2929;
+    &:focus,
+    &:active {
+      background-color: rgba(255, 255, 255, 0.18);
     }
   }
 
-  /* 搜索框 */
+  /* 工具栏右侧搜索框 */
+  .jsoneditor-search input,
+  .jsoneditor-search .jsoneditor-results {
+    color: var(--text-primary);
+  }
+
+  .jsoneditor-search input {
+    background-color: var(--bg-secondary);
+  }
+
+  .jsoneditor-frame {
+    background-color: var(--bg-secondary);
+  }
+
+  /* ---------------- 树 / 表单模式 ---------------- */
+  div.jsoneditor-tree {
+    background: var(--bg-secondary);
+  }
+
+  div.jsoneditor-field,
+  div.jsoneditor-value,
+  div.jsoneditor td,
+  div.jsoneditor th,
+  div.jsoneditor textarea,
+  pre.jsoneditor-preview {
+    color: var(--text-primary);
+  }
+
+  /* 值的高亮配色 */
+  div.jsoneditor-value.jsoneditor-string {
+    color: #a6eaa6;
+  }
+
+  div.jsoneditor-value.jsoneditor-number {
+    color: #ec9999;
+  }
+
+  div.jsoneditor-value.jsoneditor-boolean {
+    color: #f4c995;
+  }
+
+  div.jsoneditor-value.jsoneditor-null {
+    color: #7fb3ff;
+  }
+
+  div.jsoneditor-value.jsoneditor-url,
+  a.jsoneditor-value.jsoneditor-url {
+    color: #7fb3ff;
+  }
+
+  div.jsoneditor-value.jsoneditor-color-value,
+  div.jsoneditor-value.jsoneditor-invalid {
+    color: var(--text-primary);
+  }
+
+  /* 只读值、分隔符、默认占位文字 */
+  div.jsoneditor-readonly,
+  div.jsoneditor td.jsoneditor-separator,
+  div.jsoneditor-default,
+  div.jsoneditor-tree div.jsoneditor-show-more,
+  div.jsoneditor-tree div.jsoneditor-show-more a {
+    color: var(--text-tertiary);
+  }
+
+  div.jsoneditor-tree div.jsoneditor-show-more {
+    background-color: var(--bg-tertiary);
+  }
+
+  div.jsoneditor-field.jsoneditor-empty::after,
+  div.jsoneditor-value.jsoneditor-empty::after {
+    color: #5c5c5c;
+  }
+
+  /* 行选中 / 高亮 */
+  tr.jsoneditor-highlight,
+  tr.jsoneditor-selected {
+    background-color: var(--bg-tertiary);
+  }
+
+  div.jsoneditor-tree button.jsoneditor-button:focus {
+    background-color: var(--bg-tertiary);
+    outline: 1px solid var(--border-color-strong);
+  }
+
+  /* 字段可编辑时的 hover / 聚焦高亮（亮色皮肤是浅黄色） */
+  div.jsoneditor-field[contenteditable='true']:focus,
+  div.jsoneditor-field[contenteditable='true']:hover,
+  div.jsoneditor-value[contenteditable='true']:focus,
+  div.jsoneditor-value[contenteditable='true']:hover,
+  div.jsoneditor-field.jsoneditor-highlight-active,
+  div.jsoneditor-field.jsoneditor-highlight-active:focus,
+  div.jsoneditor-value.jsoneditor-highlight-active,
+  div.jsoneditor-value.jsoneditor-highlight-active:focus {
+    color: var(--text-primary);
+    background-color: #4a4331;
+    border: 1px solid #8a7a3c;
+    border-radius: 2px;
+  }
+
+  div.jsoneditor-busy span {
+    color: var(--text-primary);
+    background-color: #4a4331;
+    border-color: #8a7a3c;
+  }
+
+  div.jsoneditor.busy pre.jsoneditor-preview {
+    color: var(--text-tertiary);
+    background-color: var(--bg-tertiary);
+  }
+
+  /* ---------------- 导航栏 / 状态栏 ---------------- */
+  div.jsoneditor-navigation-bar {
+    color: var(--text-secondary);
+    background-color: var(--bg-highlight);
+    border-bottom: 1px solid var(--border-color-strong);
+  }
+
+  .jsoneditor-treepath.show-all,
+  .jsoneditor-treepath .jsoneditor-treepath-show-all-btn {
+    background-color: var(--bg-highlight);
+  }
+
+  div.jsoneditor-statusbar {
+    color: var(--text-tertiary);
+    background-color: var(--bg-highlight);
+    border-top: 1px solid var(--border-color-strong);
+  }
+
+  /* ---------------- 字段名自动补全下拉 ---------------- */
+  .jsoneditor .autocomplete.dropdown {
+    background-color: var(--bg-tertiary);
+    border-color: var(--border-color-strong);
+    box-shadow: 2px 2px 12px rgba(0, 0, 0, 0.45);
+
+    .item {
+      color: var(--text-primary);
+    }
+
+    .item.hover {
+      background-color: var(--bg-highlight);
+    }
+  }
+
+  /* ---------------- text / code 模式 ---------------- */
+  textarea.jsoneditor-text {
+    color: var(--text-primary);
+    background-color: var(--bg-secondary);
+  }
+
+  /* 语法错误提示表格 */
+  .jsoneditor .jsoneditor-text-errors {
+    border-top-color: #8a7a3c;
+  }
+
+  .jsoneditor .jsoneditor-text-errors tr {
+    background-color: #4a4331;
+  }
+
+  .jsoneditor .jsoneditor-text-errors tr.parse-error {
+    background-color: rgba(238, 46, 46, 0.28);
+  }
+
+  .jsoneditor .jsoneditor-additional-errors {
+    color: var(--text-secondary);
+    background-color: var(--bg-tertiary);
+  }
+
+  /* code 模式的 Ace 编辑器（主题由 jsoneditor 运行时注入，需要更高优先级） */
+  .json-editor-wrapper {
+    /* 让原生的滚动条、复选框等控件跟随暗色（否则 Windows 下仍是亮色） */
+    color-scheme: dark;
+
+    /* 布尔值用的是原生复选框 */
+    input[type='checkbox'] {
+      accent-color: var(--accent-color);
+    }
+
+    .ace-jsoneditor.ace_editor {
+      color: var(--text-primary);
+      background-color: var(--bg-secondary);
+    }
+
+    .ace-jsoneditor .ace_gutter {
+      color: var(--text-tertiary);
+      background-color: var(--bg-primary);
+    }
+
+    .ace-jsoneditor .ace_gutter-cell {
+      color: var(--text-tertiary);
+    }
+
+    .ace-jsoneditor .ace_scroller {
+      background-color: var(--bg-secondary);
+    }
+
+    .ace-jsoneditor .ace_print-margin {
+      background-color: var(--border-color-strong);
+    }
+
+    .ace-jsoneditor .ace_text-layer {
+      color: var(--text-primary);
+    }
+
+    .ace-jsoneditor .ace_gutter-active-line {
+      background-color: var(--bg-tertiary);
+    }
+
+    .ace-jsoneditor .ace_marker-layer .ace_active-line {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    .ace-jsoneditor .ace_marker-layer .ace_selection {
+      background-color: #2f5d8a;
+    }
+
+    .ace-jsoneditor.ace_multiselect .ace_selection.ace_start {
+      box-shadow: 0 0 3px 0 var(--bg-secondary);
+    }
+
+    .ace-jsoneditor .ace_marker-layer .ace_selected-word {
+      border-color: #2f5d8a;
+    }
+
+    .ace-jsoneditor .ace_marker-layer .ace_bracket {
+      border-color: #6b6b6b;
+    }
+
+    .ace-jsoneditor .ace_cursor,
+    .ace-jsoneditor .ace_overwrite-cursors .ace_cursor {
+      border-color: var(--text-primary);
+    }
+
+    .ace-jsoneditor .ace_invisible {
+      color: #5c5c5c;
+    }
+
+    .ace-jsoneditor .ace_indent-guide {
+      background: none;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* 语法着色 */
+    .ace-jsoneditor .ace_variable {
+      color: #9cdcfe;
+    }
+
+    .ace-jsoneditor .ace_string,
+    .ace-jsoneditor .ace_cjk {
+      color: #a6eaa6;
+    }
+
+    .ace-jsoneditor .ace_constant.ace_numeric {
+      color: #ec9999;
+    }
+
+    .ace-jsoneditor .ace_constant.ace_language {
+      color: #f4c995;
+    }
+
+    .ace-jsoneditor .ace_keyword.ace_operator {
+      color: var(--text-secondary);
+    }
+
+    /* Ace 内置搜索框（code 模式下 Ctrl+F） */
+    .ace_search {
+      color: var(--text-primary);
+      background-color: var(--bg-tertiary);
+      border-color: var(--border-color-strong);
+    }
+
+    .ace_search_field {
+      color: var(--text-primary);
+      background-color: var(--bg-primary);
+      border-color: var(--border-color-strong);
+    }
+
+    .ace_searchbtn {
+      color: var(--text-secondary);
+      background-color: var(--bg-primary);
+      border-color: var(--border-color-strong);
+
+      &:hover {
+        background-color: var(--bg-highlight);
+      }
+    }
+
+    .ace_button {
+      color: var(--text-primary);
+      border-color: var(--border-color-strong);
+
+      &:hover {
+        background-color: var(--bg-highlight);
+      }
+
+      &:active {
+        background-color: var(--bg-secondary);
+      }
+    }
+
+    /* 滚动条：树模式 / text 模式 / Ace 的滚动容器都会显示原生滚动条，
+       暗色下统一换成细窄的深色滚动条 */
+    div.jsoneditor-tree,
+    textarea.jsoneditor-text,
+    .ace_scrollbar {
+      &::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+
+      &::-webkit-scrollbar-track {
+        background-color: var(--bg-primary);
+      }
+
+      &::-webkit-scrollbar-thumb {
+        background-color: #56575c;
+        border: 2px solid var(--bg-primary);
+        border-radius: 5px;
+
+        &:hover {
+          background-color: #6b6c72;
+        }
+      }
+
+      &::-webkit-scrollbar-corner {
+        background-color: var(--bg-primary);
+      }
+    }
+  }
+
+  /* ---------------- 右键菜单（挂载在 body 上） ---------------- */
+  .jsoneditor-contextmenu .jsoneditor-menu {
+    background: var(--bg-tertiary);
+    border-color: var(--border-color-strong);
+    box-shadow: 2px 2px 12px rgba(0, 0, 0, 0.45);
+
+    button {
+      color: var(--text-primary);
+    }
+
+    button:hover,
+    button:focus {
+      color: var(--text-primary);
+      background-color: var(--bg-highlight);
+    }
+
+    /* 菜单图标是深色小图标，暗色下需要反相才看得见；
+       hue-rotate 用色相环回正，避免红色图标（如“删除”）被翻成青色 */
+    .jsoneditor-icon {
+      filter: invert(1) hue-rotate(180deg);
+    }
+  }
+
+  /* ---------------- 弹窗（transform / sort / 校验错误等） ---------------- */
+  .jsoneditor-modal {
+    /* picoModal 把背景色写成内联样式，只能用 !important 覆盖 */
+    background-color: var(--bg-secondary) !important;
+    color: var(--text-primary);
+    box-shadow: 2px 2px 12px rgba(0, 0, 0, 0.5);
+
+    .pico-modal-header {
+      color: var(--text-primary);
+      background: var(--bg-highlight);
+    }
+
+    a {
+      color: var(--accent-hover);
+    }
+
+    table th,
+    table td {
+      color: var(--text-primary);
+    }
+
+    select,
+    textarea,
+    input,
+    input[type='text'],
+    input[type='search'] {
+      color: var(--text-primary);
+      background-color: var(--bg-primary);
+      border-color: var(--border-color-strong);
+    }
+
+    input[type='button'],
+    input[type='submit'] {
+      color: var(--btn-text);
+      background-color: var(--btn-bg);
+    }
+
+    input[disabled] {
+      color: var(--text-tertiary);
+      background-color: var(--bg-tertiary);
+    }
+
+    .jsoneditor-transform-preview {
+      color: var(--text-primary);
+      background-color: var(--bg-primary);
+    }
+
+    .selectr-selected {
+      background-color: var(--bg-primary);
+      border-color: var(--border-color-strong);
+    }
+
+    .jsoneditor-select-wrapper::after {
+      border-top-color: var(--text-secondary);
+    }
+  }
+
+  /* 搜索栏文字（页面级） */
   .search-bar {
     div,
     span {
