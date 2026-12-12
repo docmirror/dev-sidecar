@@ -1,7 +1,7 @@
 import antd from 'ant-design-vue'
 import { createApp } from 'vue';
 import { createRouter, createWebHashHistory } from 'vue-router';
-import { ipcRenderer } from 'electron'
+const { ipcRenderer } = window.electron
 import view from './view'
 import App from './view/App.vue'
 import DsContainer from './view/components/container'

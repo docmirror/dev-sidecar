@@ -1,5 +1,5 @@
 import { h, reactive } from 'vue'
-import { ipcRenderer } from 'electron'
+const { ipcRenderer } = window.electron
 
 function install (app, api) {
   ipcRenderer.on('close.showTip', (event, message) => {

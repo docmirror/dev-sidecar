@@ -103,13 +103,22 @@ export default {
         this.url = event.url
       this.trace(this.sessionId, 'webview-navigated', { url: event.url || '', isMainFrame: event.isMainFrame })
     },
+    // webview 还没 attach 到 DOM / 还没触发 dom-ready 时 getURL() 会抛异常，
+    // 而 did-start-loading 恰好可能早于 dom-ready，这里统一兜底
+    currentWebviewUrl () {
+      try {
+        return this.webview?.getURL?.() || ''
+      } catch {
+        return ''
+      }
+    },
     onStartLoading () {
       this.loading = true
-      this.trace(this.sessionId, 'webview-start-loading', { url: this.webview?.getURL?.() || '' })
+      this.trace(this.sessionId, 'webview-start-loading', { url: this.currentWebviewUrl() })
     },
     onStopLoading () {
       this.loading = false
-      this.trace(this.sessionId, 'webview-stop-loading', { url: this.webview?.getURL?.() || '' })
+      this.trace(this.sessionId, 'webview-stop-loading', { url: this.currentWebviewUrl() })
     },
     onDiagnosticEvent (event, entry) {
       if (entry?.sessionId === this.sessionId)

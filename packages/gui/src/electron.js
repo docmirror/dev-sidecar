@@ -6,7 +6,9 @@
 // 因此这里用 createRequire 取 CJS 通道，再默认导出，供所有主进程 ESM 文件复用。
 import { createRequire } from 'node:module'
 
-const require = createRequire(import.meta.url)
-const electron = require('electron')
+// 注意：不要用变量名 `require`，electron-vite 会为 ESM 产物注入 `var require = createRequire(...)`，
+// 同名会导致 "Identifier 'require' has already been declared"。
+const nodeRequire = createRequire(import.meta.url)
+const electron = nodeRequire('electron')
 
 export default electron
