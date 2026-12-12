@@ -66,7 +66,16 @@ export default defineConfig({
         input: path.join(__dirname, "index.html"),
       },
     },
-    plugins: [vue(), vueJsx()],
+    plugins: [
+      vue({
+        template: {
+          compilerOptions: {
+            isCustomElement: (tag) => tag === "webview",
+          },
+        },
+      }),
+      vueJsx(),
+    ],
     resolve: {
       alias: {
         "@": path.join(__dirname, "src"),

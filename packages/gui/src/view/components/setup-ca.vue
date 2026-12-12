@@ -27,7 +27,8 @@ export default defineComponent({
 
   computed: {
     setupImage () {
-      const base = process.env.BASE_URL || './'
+      // renderer 里没有 Node 的 process 全局对象，webpack 的 process.env.BASE_URL 改用 Vite 的 import.meta.env.BASE_URL
+      const base = import.meta.env.BASE_URL || './'
       if (this.systemPlatform === 'mac') {
         return `${base}setup-mac.png`
       } else if (this.systemPlatform === 'linux') {
