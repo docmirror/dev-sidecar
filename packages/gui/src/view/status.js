@@ -13,8 +13,8 @@ const status = reactive({
   },
 })
 async function install (app, api) {
-  api.ipc.on('status', (event, message) => {
-    console.log('view on status', event, message)
+  api.ipc.on('status', (message) => {
+    console.log('view on status', message)
     const value = message.value
     const key = message.key
     lodash.set(status, key, value)

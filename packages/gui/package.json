@@ -58,10 +58,5 @@
     "vite": "^8.4.2",
     "vue": "^3.5.44",
     "vue-router": "^4.6.4"
-  },
-  "browserslist": [
-    "> 1%",
-    "last 2 versions",
-    "not dead"
-  ]
+  }
 }

@@ -83,7 +83,7 @@ const localApi = {
       }
 
       return {
-        // 源码运行时由 electron-dev.mjs 注入 `<base>-dev.<指纹>`，仅用于展示
+        // 开发调试时可由 DEV_SIDECAR_DISPLAY_VERSION 注入 `<base>-dev.<指纹>`，仅用于展示
         version: process.env.DEV_SIDECAR_DISPLAY_VERSION || pk.version,
         // 内核身份只用提交 SHA（version 已废弃）
         kernel: { sha: KERNEL_SHA_SHORT, shaFull: KERNEL_SHA_FULL },
@@ -352,6 +352,23 @@ const localApi = {
     },
   },
   shell: {
+    /**
+     * 打开外部链接。此前渲染进程直接通过 preload 暴露的 shell.openExternal 调用，
+     * 等于把任意 URL 启动能力交给页面脚本；现在和 openPath 一样走 apiInvoke，
+     * 由主进程校验协议后再调用原生 API，preload 也就不需要 shell 了。
+     */
+    openExternal (url) {
+      let parsed
+      try {
+        parsed = new URL(url)
+      } catch {
+        throw new Error(`无效的链接: ${url}`)
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error(`不允许打开非 http(s) 链接: ${parsed.protocol}`)
+      }
+      return shell.openExternal(parsed.href)
+    },
     /**
      * 使用 Electron 主进程原生 API 打开文件（避免 cmd.exe start 权限问题）。
      * 返回 { ok, path, error }：openPath 失败时只给一句错误文本，调用方必须据此判断，

@@ -10,35 +10,35 @@
 /** checkbox 开关（statusOff=false） */
 export const TRAY_PLUGINS = [
   {
-    "key": "git",
-    "name": "Git.exe代理",
-    "needUnlock": false,
-    "restartServer": false
+    key: 'git',
+    name: 'Git.exe代理',
+    needUnlock: false,
+    restartServer: false,
   },
   {
-    "key": "node",
-    "name": "NPM加速",
-    "needUnlock": false,
-    "restartServer": false
+    key: 'node',
+    name: 'NPM加速',
+    needUnlock: false,
+    restartServer: false,
   },
   {
-    "key": "overwall",
-    "name": "增强功能",
-    "needUnlock": true,
-    "restartServer": true
+    key: 'overwall',
+    name: '增强功能',
+    needUnlock: true,
+    restartServer: true,
   },
   {
-    "key": "share",
-    "name": "P2P节点分享",
-    "needUnlock": true,
-    "restartServer": false
-  }
+    key: 'share',
+    name: 'P2P节点分享',
+    needUnlock: true,
+    restartServer: false,
+  },
 ]
 
 /** 一键动作菜单（statusOff=true 但有 run()，如网络检测） */
 export const TRAY_ACTIONS = [
   {
-    "key": "free_eye",
-    "name": "网络检测"
-  }
+    key: 'free_eye',
+    name: '网络检测',
+  },
 ]

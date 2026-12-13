@@ -1,5 +1,5 @@
-const { ipcRenderer, shell } = window.electron
 import lodash from 'lodash'
+import { ipcRenderer } from '@/utils/util.ipc'
 
 let inited = false
 let apiObj = null
@@ -37,12 +37,10 @@ export function apiInit (app) {
       invokeChannel (channel, message) {
         return ipcRenderer.invoke(channel, message)
       },
-      postMessage (channel, ...args) {
-        ipcRenderer.postMessage(channel, ...args)
-      },
       send,
-      async openExternal (href) {
-        await shell.openExternal(href)
+      // 与 openPath 一样走 apiInvoke，shell 不再暴露给渲染进程（可保持 sandbox）
+      openExternal (href) {
+        return invoke('shell.openExternal', href)
       },
       openPath (file) {
         return invoke('shell.openPath', file)

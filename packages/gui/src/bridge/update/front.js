@@ -5,8 +5,8 @@ function install (app, api) {
   // 普通对象的变化不会触发重渲染，会出现「后端 1 秒就检查完，按钮却一直转圈」。
   const updateParams = reactive({ fromUser: false, autoDownload: false, progress: 0, checking: false, downloading: false, newVersion: false, isFullUpdate: true })
   app.config.globalProperties.$global.update = updateParams
-  api.ipc.on('update', (event, message) => {
-    console.log('on message', event, message)
+  api.ipc.on('update', (message) => {
+    console.log('on message', message)
     handleUpdateMessage(message, app)
   })
 

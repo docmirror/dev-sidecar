@@ -1,8 +1,8 @@
 import { h, reactive } from 'vue'
-const { ipcRenderer } = window.electron
+import { ipcRenderer } from '../../utils/util.ipc'
 
 function install (app, api) {
-  ipcRenderer.on('close.showTip', (event, message) => {
+  ipcRenderer.on('close.showTip', (message) => {
     const state = reactive({
       closeType: 2,
       doSave: false,
@@ -18,7 +18,9 @@ function install (app, api) {
             name: 'closeStrategy',
             value: 1,
             checked: state.closeType === 1,
-            onChange: () => { state.closeType = 1 },
+            onChange: () => {
+              state.closeType = 1
+            },
             style: { marginRight: '6px' },
           }),
           '直接关闭',
@@ -29,7 +31,9 @@ function install (app, api) {
             name: 'closeStrategy',
             value: 2,
             checked: state.closeType === 2,
-            onChange: () => { state.closeType = 2 },
+            onChange: () => {
+              state.closeType = 2
+            },
             style: { marginRight: '6px' },
           }),
           '最小化到系统托盘',
@@ -40,7 +44,9 @@ function install (app, api) {
           h('input', {
             type: 'checkbox',
             checked: state.doSave,
-            onChange: (e) => { state.doSave = e.target.checked },
+            onChange: (e) => {
+              state.doSave = e.target.checked
+            },
             style: { marginRight: '6px' },
           }),
           '记住本次选择，不再提示',

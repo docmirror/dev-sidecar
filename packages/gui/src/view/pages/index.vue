@@ -1,6 +1,6 @@
 <script>
 import lodash from 'lodash'
-import { CheckOutlined, CloseOutlined, ArrowRightOutlined } from '@ant-design/icons-vue'
+import { ArrowRightOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons-vue'
 import DsContainer from '../components/container'
 import SetupCa from '../components/setup-ca'
 import { VERSION_3_FEATURE_ENABLED } from '../../version-3-feature.js'
@@ -88,9 +88,12 @@ export default {
     // 自动检查更新：等待代理服务启动后再执行，避免代理未就绪时
     // 直接请求 GitHub API 导致超时或失败
     const tryAutoCheck = () => {
-      if (!this.config || !this._update) return
-      if (this._update.autoChecked) return
-      if (!this.config.app.autoChecked) return
+      if (!this.config || !this._update)
+        return
+      if (this._update.autoChecked)
+        return
+      if (!this.config.app.autoChecked)
+        return
       this._update.autoChecked = true
       this.$watch('status.server.enabled', (enabled) => {
         if (enabled) {
@@ -102,7 +105,9 @@ export default {
     // 先试一次，不行就等 config 就绪后再试
     tryAutoCheck()
     if (!this.config) {
-      this.$watch('config', () => { tryAutoCheck() }, { immediate: true })
+      this.$watch('config', () => {
+        tryAutoCheck()
+      }, { immediate: true })
     }
   },
   methods: {
@@ -377,7 +382,9 @@ export default {
     </template>
     <template #header-right>
       <a-button style="margin-right:10px" @click="openSetupCa">
-        <a-badge :count="_rootCaSetuped ? 0 : 1" dot>安装根证书</a-badge>
+        <a-badge :count="_rootCaSetuped ? 0 : 1" dot>
+          安装根证书
+        </a-badge>
       </a-button>
 
       <a-button
@@ -461,8 +468,12 @@ export default {
                   :checked="item.status()"
                   @change="item.doClick"
                 >
-                  <template #checkedChildren><CheckOutlined /></template>
-                  <template #unCheckedChildren><CloseOutlined /></template>
+                  <template #checkedChildren>
+                    <CheckOutlined />
+                  </template>
+                  <template #unCheckedChildren>
+                    <CloseOutlined />
+                  </template>
                 </a-switch>
               </a-tooltip>
             </a-form-item>
@@ -471,7 +482,7 @@ export default {
       </div>
     </div>
 
-    <SetupCa title="安装证书" v-model:open="setupCa.visible" @setup="handleCaSetuped" />
+    <SetupCa v-model:open="setupCa.visible" title="安装证书" @setup="handleCaSetuped" />
     <template #footer>
       <div v-if="!setting.overwall" class="star">
         <div class="donate">

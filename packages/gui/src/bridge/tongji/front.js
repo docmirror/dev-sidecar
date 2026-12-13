@@ -1,3 +1,5 @@
+import { ipcRenderer } from '../../utils/util.ipc'
+
 /**
  * second step
  * @param {*} ipcRenderer
@@ -16,7 +18,7 @@ function ebtRenderer (ipcRenderer, siteId, router) {
   }
 
   // step 4
-  ipcRenderer.on('electron-baidu-tongji-reply', (_, { text, isDevelopment }) => {
+  ipcRenderer.on('electron-baidu-tongji-reply', ({ text, isDevelopment }) => {
     console.log('electron-baidu-tongji-reply')
     /* istanbul ignore else */
     if (isDevelopment) {
@@ -56,7 +58,6 @@ export default {
   install (app, api, router) {
     const BAIDU_SITE_ID = 'f2d170ce560aef0005b689f28697f852'
     // 百度统计
-    const { ipcRenderer } = window.electron
     ebtRenderer(ipcRenderer, BAIDU_SITE_ID, router)
   },
   ebtRenderer,

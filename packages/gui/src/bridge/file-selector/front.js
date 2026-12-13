@@ -40,7 +40,7 @@ function install (app, api) {
 
       return new Promise((resolve, reject) => {
         api.ipc.send('file-selector', { key: 'open', options })
-        api.ipc.on('file-selector', (event, message) => {
+        api.ipc.on('file-selector', (message) => {
           console.log('selector', message)
           if (message.key === 'selected') {
             resolve(message.value)

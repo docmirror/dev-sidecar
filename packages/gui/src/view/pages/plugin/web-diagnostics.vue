@@ -120,7 +120,7 @@ export default {
       this.loading = false
       this.trace(this.sessionId, 'webview-stop-loading', { url: this.currentWebviewUrl() })
     },
-    onDiagnosticEvent (event, entry) {
+    onDiagnosticEvent (entry) {
       if (entry?.sessionId === this.sessionId)
         this.logs.push(entry)
       else

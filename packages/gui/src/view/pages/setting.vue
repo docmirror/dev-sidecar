@@ -1,14 +1,14 @@
 <script>
-const { ipcRenderer } = window.electron
-import { ProfileOutlined, SyncOutlined, CheckOutlined } from '@ant-design/icons-vue'
+import { ipcRenderer } from '@/utils/util.ipc'
+import { CheckOutlined, ProfileOutlined, SyncOutlined } from '@ant-design/icons-vue'
 import Plugin from '../mixins/plugin'
 import { setThemeMode } from '../composables/theme'
 import { VERSION_3_FEATURE_ENABLED } from '../../version-3-feature.js'
 
 export default {
   name: 'Setting',
-  mixins: [Plugin],
   components: { ProfileOutlined, SyncOutlined, CheckOutlined },
+  mixins: [Plugin],
   data () {
     return {
       key: 'app',
@@ -360,7 +360,7 @@ export default {
     async onSecurityMigrate () {
       try {
         const ret = await this.$api.info.securityMigrate()
-        const acts = (ret && ret.results || []).map((x) => `${x.account}:${x.action}`).join(", ")
+        const acts = (ret && ret.results || []).map(x => `${x.account}:${x.action}`).join(', ')
         this.$message.success(`已迁移到 3.0.0（${ret && ret.backend}） ${acts}`)
       } catch (e) {
         this.$message.error(`安全迁移失败: ${e.message || e}`)
@@ -384,7 +384,9 @@ export default {
       设置
     </template>
     <template #header-right>
-      <a-button class="mr10" @click="openLog()"><ProfileOutlined />查看日志</a-button>
+      <a-button class="mr10" @click="openLog()">
+        <ProfileOutlined />查看日志
+      </a-button>
     </template>
 
     <div v-if="config">
@@ -598,6 +600,5 @@ export default {
         </a-button>
       </div>
     </template>
-
   </ds-container>
 </template>
