@@ -45,7 +45,28 @@ export default defineComponent({
         },
       ],
       cfRouteDomains: [],
-      cfAutoColosText: '',
+      cfColoOptions: [
+        { value: 'HKG', label: 'HKG 香港' },
+        { value: 'SIN', label: 'SIN 新加坡' },
+        { value: 'NRT', label: 'NRT 东京' },
+        { value: 'KIX', label: 'KIX 大阪' },
+        { value: 'ICN', label: 'ICN 首尔' },
+        { value: 'TPE', label: 'TPE 台北' },
+        { value: 'LAX', label: 'LAX 洛杉矶' },
+        { value: 'SJC', label: 'SJC 圣何塞' },
+        { value: 'SEA', label: 'SEA 西雅图' },
+        { value: 'DEN', label: 'DEN 丹佛' },
+        { value: 'ORD', label: 'ORD 芝加哥' },
+        { value: 'IAD', label: 'IAD 华盛顿' },
+        { value: 'EWR', label: 'EWR 纽约' },
+        { value: 'FRA', label: 'FRA 法兰克福' },
+        { value: 'AMS', label: 'AMS 阿姆斯特丹' },
+        { value: 'LHR', label: 'LHR 伦敦' },
+        { value: 'CDG', label: 'CDG 巴黎' },
+        { value: 'SYD', label: 'SYD 悉尼' },
+        { value: 'GRU', label: 'GRU 圣保罗' },
+        { value: 'JNB', label: 'JNB 约翰内斯堡' },
+      ],
       cfRouteModeOptions: [
         {
           label: '黑名单模式（名单内不重定向）',
@@ -143,7 +164,6 @@ export default defineComponent({
       this.submitNat64Domains()
       this.submitTlsMappings()
       this.submitCfRouteDomains()
-      this.submitCfAutoColos()
       this.delEmptySpeedHostname()
     },
     async applyAfter () {
@@ -383,7 +403,6 @@ export default defineComponent({
       if (!cfRoute.autoRefreshHours) {
         cfRoute.autoRefreshHours = 1
       }
-      this.cfAutoColosText = cfRoute.autoColos.join(',')
       for (const key in cfRoute.domains) {
         if (cfRoute.domains[key]) {
           this.cfRouteDomains.push({ key: key || '' })
@@ -411,16 +430,6 @@ export default defineComponent({
       cfRoute.domains = domains
       if (!cfRoute.mode || (cfRoute.mode !== 'whitelist' && cfRoute.mode !== 'blacklist')) {
         cfRoute.mode = 'blacklist'
-      }
-    },
-    submitCfAutoColos () {
-      const cfRoute = this.config.server.cloudflareRoute || (this.config.server.cloudflareRoute = {})
-      cfRoute.autoColos = String(this.cfAutoColosText || '')
-        .split(/[,，\s]+/)
-        .map(item => item.trim())
-        .filter(Boolean)
-      if (!cfRoute.autoRefreshHours || cfRoute.autoRefreshHours < 1) {
-        cfRoute.autoRefreshHours = 1
       }
     },
     getSpeedTestConfig () {
@@ -1023,14 +1032,15 @@ export default defineComponent({
               :label-col="labelCol"
               :wrapper-col="wrapperCol"
             >
-              <a-input
-                v-model:value="cfAutoColosText"
-                placeholder="HKG,SIN,NRT"
-                spellcheck="false"
-                @blur="submitCfAutoColos"
+              <a-select
+                v-model:value="config.server.cloudflareRoute.autoColos"
+                mode="tags"
+                placeholder="选择或输入 colo，例如 HKG、SIN、NRT"
+                :options="cfColoOptions"
+                style="width: 100%"
               />
               <div class="form-help">
-                逗号分隔的 Cloudflare colo 代码，例如 HKG、SIN、NRT；留空表示不限 colo。
+                从列表选择，也可以直接输入其它 colo 代码；留空表示不限 colo。
               </div>
             </a-form-item>
             <a-form-item
