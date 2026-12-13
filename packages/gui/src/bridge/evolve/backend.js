@@ -75,7 +75,11 @@ function keyMatches (key, host) {
   if (key.startsWith('^')) {
     re = key
   } else if (key.includes('*')) {
-    re = `^${key.replace(/\./g, '\\.').replace(/\*/g, '.*')}$`
+    const escaped = key
+      .replace(/\\/g, '\\\\')
+      .replace(/\./g, '\\.')
+      .replace(/\*/g, '.*')
+    re = `^${escaped}$`
   } else {
     return false
   }
