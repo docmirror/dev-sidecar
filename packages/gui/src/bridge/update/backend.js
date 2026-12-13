@@ -153,116 +153,131 @@ function downloadFile (uri, filePath, onProgress, onSuccess, onError) {
     onError(new Error(proxy.error))
     return
   }
-  const tempPath = `${filePath}.download`
-  try {
-    fs.rmSync(tempPath, { force: true })
-  } catch (e) {
-    onError(e)
-    return
-  }
-  const writeStream = fs.createWriteStream(tempPath)
-  let settled = false
-  let currentRequest = null
-  let idleTimer = null
 
-  const fail = (err) => {
-    if (settled) {
-      return
-    }
-    settled = true
-    if (idleTimer) {
-      clearTimeout(idleTimer)
-    }
-    try {
-      currentRequest?.abort()
-    } catch {
-      // ignore
-    }
-    writeStream.destroy()
+  // 代理链路可能被用户配置的镜像拦截（例如失效的 GitHub 加速源），
+  // 代理下载失败后自动直连重试一次，避免 12MB 的升级包卡在 0% 或超时。
+  function startDownload (proxyUrl, direct, isRetry) {
+    const tempPath = `${filePath}.download`
     try {
       fs.rmSync(tempPath, { force: true })
-    } catch (cleanupError) {
-      log.warn('清理失败的升级包失败:', cleanupError)
-    }
-    log.error('下载升级包失败:', err)
-    onError(err)
-  }
-
-  const armIdleTimer = () => {
-    if (idleTimer) {
-      clearTimeout(idleTimer)
-    }
-    idleTimer = setTimeout(() => fail(new Error('下载升级包超时（60 秒无数据）')), 60000)
-  }
-
-  const finish = () => {
-    if (settled) {
-      return
-    }
-    try {
-      fs.rmSync(filePath, { force: true })
-      fs.renameSync(tempPath, filePath)
     } catch (e) {
-      fail(e)
+      onError(e)
       return
     }
-    settled = true
-    if (idleTimer) {
-      clearTimeout(idleTimer)
-    }
-    onSuccess(filePath)
-  }
+    const writeStream = fs.createWriteStream(tempPath)
+    let settled = false
+    let currentRequest = null
+    let idleTimer = null
 
-  writeStream.on('error', fail)
-  writeStream.on('finish', finish)
-
-  // 用 Electron 的网络栈下载：GitHub 资产会 302 到 release-assets.githubusercontent.com，
-  // request 库经本地代理跟随这种跨域重定向时会挂起（2.3.3 之前自动更新卡 0 字节的原因）。
-  ;(async () => {
-    try {
-      const ses = session.fromPartition('update-download')
-      if (proxy.url) {
-        await ses.setProxy({ proxyRules: toProxyRules(proxy.url) })
+    const fail = (err) => {
+      if (settled) {
+        return
       }
-      const req = net.request({ url: uri, session: ses, redirect: 'follow' })
-      currentRequest = req
-      armIdleTimer()
-      req.on('response', (response) => {
-        if (settled) {
-          return
+      settled = true
+      if (idleTimer) {
+        clearTimeout(idleTimer)
+      }
+      try {
+        currentRequest?.abort()
+      } catch {
+        // ignore
+      }
+      writeStream.destroy()
+      try {
+        fs.rmSync(tempPath, { force: true })
+      } catch (cleanupError) {
+        log.warn('清理失败的升级包失败:', cleanupError)
+      }
+      log.error(direct ? '下载升级包失败（直连）:' : '下载升级包失败:', err)
+      if (proxyUrl && !isRetry) {
+        log.warn('经代理下载失败，改为直连重试:', err)
+        onProgress(0)
+        startDownload(null, true, true)
+        return
+      }
+      onError(err)
+    }
+
+    const armIdleTimer = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer)
+      }
+      idleTimer = setTimeout(() => fail(new Error('下载升级包超时（60 秒无数据）')), 60000)
+    }
+
+    const finish = () => {
+      if (settled) {
+        return
+      }
+      try {
+        fs.rmSync(filePath, { force: true })
+        fs.renameSync(tempPath, filePath)
+      } catch (e) {
+        fail(e)
+        return
+      }
+      settled = true
+      if (idleTimer) {
+        clearTimeout(idleTimer)
+      }
+      onSuccess(filePath)
+    }
+
+    writeStream.on('error', fail)
+    writeStream.on('finish', finish)
+
+    // 用 Electron 的网络栈下载：GitHub 资产会 302 到 release-assets.githubusercontent.com，
+    // request 库经本地代理跟随这种跨域重定向时会挂起（2.3.3 之前自动更新卡 0 字节的原因）。
+    ;(async () => {
+      try {
+        const ses = session.fromPartition(direct ? 'update-download-direct' : 'update-download')
+        if (direct) {
+          await ses.setProxy({ mode: 'direct' })
+        } else if (proxyUrl) {
+          await ses.setProxy({ proxyRules: toProxyRules(proxyUrl) })
         }
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          const hint = response.statusCode === 404 ? '（发布未公开或资产不存在）' : ''
-          fail(new Error(`下载升级包失败，HTTP status: ${response.statusCode}${hint}`))
-          return
-        }
-        const total = Number(response.headers['content-length'] || 0)
-        let received = 0
-        response.on('data', (chunk) => {
+        const req = net.request({ url: uri, session: ses, redirect: 'follow' })
+        currentRequest = req
+        armIdleTimer()
+        req.on('response', (response) => {
           if (settled) {
             return
           }
-          armIdleTimer()
-          received += chunk.length
-          writeStream.write(chunk)
-          if (total > 0) {
-            onProgress(Math.min(100, received / total * 100))
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            const hint = response.statusCode === 404 ? '（发布未公开或资产不存在）' : ''
+            fail(new Error(`下载升级包失败，HTTP status: ${response.statusCode}${hint}`))
+            return
           }
+          const total = Number(response.headers['content-length'] || 0)
+          let received = 0
+          response.on('data', (chunk) => {
+            if (settled) {
+              return
+            }
+            armIdleTimer()
+            received += chunk.length
+            writeStream.write(chunk)
+            if (total > 0) {
+              onProgress(Math.min(100, received / total * 100))
+            }
+          })
+          response.on('end', () => {
+            if (!settled) {
+              writeStream.end()
+            }
+          })
+          response.on('aborted', () => fail(new Error('下载连接中断')))
+          response.on('error', fail)
         })
-        response.on('end', () => {
-          if (!settled) {
-            writeStream.end()
-          }
-        })
-        response.on('aborted', () => fail(new Error('下载连接中断')))
-        response.on('error', fail)
-      })
-      req.on('error', fail)
-      req.end()
-    } catch (e) {
-      fail(e)
-    }
-  })()
+        req.on('error', fail)
+        req.end()
+      } catch (e) {
+        fail(e)
+      }
+    })()
+  }
+
+  startDownload(proxy.url, false, false)
 }
 
 /**
@@ -641,19 +656,27 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
 
     try {
       await beforeQuit()
-      app.relaunch()
       // 解压缩
       const zip = new AdmZip(partPackagePath)
       zip.extractAllTo(target, true)
       log.info('安装完成，重启app')
-    } finally {
-      app.exit(0)
+    } catch (e) {
+      // 解压失败时不能重启退出：那会表现为“点了升级、应用重启、版本却没变”。
+      log.error('安装升级包失败:', e)
+      sendUpdateMessage({ key: 'error', value: e, error: `安装升级包失败：${e && e.message ? e.message : e}` })
+      return
     }
+    app.relaunch()
+    app.exit(0)
   }
 
+  // Windows 上 fs.access(W_OK) 只看只读属性、不看 ACL，会把 Program Files 误判为可写，
+  // 导致提权分支永远不触发。用真实写入探测，才能正确进入 UAC 或回退完整安装包。
   function canWrite (dir) {
+    const probe = path.join(dir, `.dev-sidecar-write-test-${process.pid}`)
     try {
-      fs.accessSync(dir, fs.constants.W_OK)
+      fs.writeFileSync(probe, '')
+      fs.rmSync(probe, { force: true })
       return true
     } catch {
       return false
