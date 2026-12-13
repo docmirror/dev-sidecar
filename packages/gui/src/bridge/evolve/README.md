@@ -28,13 +28,13 @@ backend.js      注册表展开、启动测试代理、测速、soak、排序、
 `cloudflare.js` 测试 `server.cloudflareRoute`：
 
 - 关闭路由；
-- 当前 `preferredEndpoint`（如果是具体 IP/CNAME）；
+- 当前 `preferredEndpoint`（包括 `auto`）；
 - 一组 CF anycast IP / CNAME；
 - 强制 `mode: whitelist` 并把目标域名加入 `domains`。
 
 路由只对解析到 Cloudflare IP 的域名生效，预设 IP 优先级更高，不会被重写。
 
-当前内核没有实现 `preferredEndpoint: "auto"` 和 `autoColos`，`auto` 会被当成普通域名解析并失败（日志里的 `ENOTFOUND auto`）。Evolve 会跳过 `auto`，改为测试显式 IP/CNAME。
+`preferredEndpoint: "auto"` 由内核探测一组 CF anycast IP 的 `/cdn-cgi/trace` colo，按 `autoColos` 过滤后选择延迟最低的；`autoRefreshHours` 控制刷新间隔。没有匹配 colo 时回退到全部候选。首次探测需要几秒。
 
 ## 方法描述
 

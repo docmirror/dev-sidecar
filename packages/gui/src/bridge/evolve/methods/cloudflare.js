@@ -1,5 +1,5 @@
 // Cloudflare 路由重定向：只对解析到 Cloudflare IP 的域名生效，
-// 把上游连接改写到指定的 CF anycast IP / CNAME。
+// 把上游连接改写到指定的 CF anycast IP / CNAME，或 auto 选出的优选 IP。
 // 预设 IP 优先级更高，不会被重写；因此测试 CF 路由时必须先移除预设 IP。
 const DEFAULT_ENDPOINTS = [
   '104.16.132.229',
@@ -22,6 +22,8 @@ export default {
     const presetOps = hasPreset ? [{ type: 'removePreset', key: ctx.presetKey }] : []
     const presetNote = hasPreset ? '会移除该域名的预设 IP 以让 CF 路由生效；' : ''
     const risk = hasPreset ? 'destructive' : 'modifies'
+    const autoColos = Array.isArray(cf.autoColos) ? cf.autoColos : []
+    const autoRefreshHours = Number(cf.autoRefreshHours) > 0 ? Number(cf.autoRefreshHours) : 1
 
     if (cf.enabled) {
       variants.push({
@@ -36,8 +38,7 @@ export default {
 
     const endpoints = []
     const current = String(cf.preferredEndpoint || '').trim()
-    // 当前内核把 "auto" 当普通域名解析，会解析失败；不要作为候选。
-    if (current && current !== 'auto') {
+    if (current) {
       endpoints.push(current)
     }
     for (const endpoint of DEFAULT_ENDPOINTS) {
@@ -47,24 +48,24 @@ export default {
     }
 
     for (const endpoint of endpoints) {
+      const auto = endpoint === 'auto'
+      const patch = {
+        enabled: true,
+        mode: 'whitelist',
+        domains: { [ctx.domain]: true },
+        preferredEndpoint: endpoint,
+      }
+      if (auto) {
+        patch.autoColos = autoColos
+        patch.autoRefreshHours = autoRefreshHours
+      }
       variants.push({
         id: `cf-route-${endpoint.replace(/[^\w.-]/g, '_')}`,
         name: `cf route ${endpoint}`,
         risk,
-        ops: [
-          ...presetOps,
-          {
-            type: 'setCloudflareRoute',
-            patch: {
-              enabled: true,
-              mode: 'whitelist',
-              domains: { [ctx.domain]: true },
-              preferredEndpoint: endpoint,
-            },
-          },
-        ],
+        ops: [...presetOps, { type: 'setCloudflareRoute', patch }],
         echOn: ctx.echHas,
-        warning: `${presetNote}会启用 Cloudflare 路由并把 ${ctx.domain} 的 CF IP 重写到 ${endpoint}；其它路径需要复核。`,
+        warning: `${presetNote}${auto ? `会启用 Cloudflare auto 优选（colo: ${autoColos.join(',') || '不限'}，首次探测需要几秒）；` : ''}会把 ${ctx.domain} 的 CF IP 重写到 ${endpoint}；其它路径需要复核。`,
       })
     }
 

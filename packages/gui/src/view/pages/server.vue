@@ -45,6 +45,7 @@ export default defineComponent({
         },
       ],
       cfRouteDomains: [],
+      cfAutoColosText: '',
       cfRouteModeOptions: [
         {
           label: '黑名单模式（名单内不重定向）',
@@ -142,6 +143,7 @@ export default defineComponent({
       this.submitNat64Domains()
       this.submitTlsMappings()
       this.submitCfRouteDomains()
+      this.submitCfAutoColos()
       this.delEmptySpeedHostname()
     },
     async applyAfter () {
@@ -375,6 +377,13 @@ export default defineComponent({
       if (!cfRoute.domains) {
         cfRoute.domains = {}
       }
+      if (!Array.isArray(cfRoute.autoColos)) {
+        cfRoute.autoColos = []
+      }
+      if (!cfRoute.autoRefreshHours) {
+        cfRoute.autoRefreshHours = 1
+      }
+      this.cfAutoColosText = cfRoute.autoColos.join(',')
       for (const key in cfRoute.domains) {
         if (cfRoute.domains[key]) {
           this.cfRouteDomains.push({ key: key || '' })
@@ -402,6 +411,16 @@ export default defineComponent({
       cfRoute.domains = domains
       if (!cfRoute.mode || (cfRoute.mode !== 'whitelist' && cfRoute.mode !== 'blacklist')) {
         cfRoute.mode = 'blacklist'
+      }
+    },
+    submitCfAutoColos () {
+      const cfRoute = this.config.server.cloudflareRoute || (this.config.server.cloudflareRoute = {})
+      cfRoute.autoColos = String(this.cfAutoColosText || '')
+        .split(/[,，\s]+/)
+        .map(item => item.trim())
+        .filter(Boolean)
+      if (!cfRoute.autoRefreshHours || cfRoute.autoRefreshHours < 1) {
+        cfRoute.autoRefreshHours = 1
       }
     },
     getSpeedTestConfig () {
@@ -991,12 +1010,40 @@ export default defineComponent({
             <a-form-item label="优选地址" :label-col="labelCol" :wrapper-col="wrapperCol">
               <a-input
                 v-model:value="config.server.cloudflareRoute.preferredEndpoint"
-                placeholder="可填写 IP 地址或 CNAME 域名，例如 1.2.3.4 或 example.com"
+                placeholder="可填写 IP、CNAME，或 auto，例如 1.2.3.4、example.com、auto"
                 spellcheck="false"
               />
               <div class="form-help">
-                可填写 IP 地址或 CNAME 域名；留空则不进行重写。
+                可填写 IP 地址、CNAME 域名，或 auto；留空则不进行重写。auto 会探测 CF IP 的 colo 并选择延迟最低的。
               </div>
+            </a-form-item>
+            <a-form-item
+              v-if="config.server.cloudflareRoute.preferredEndpoint === 'auto'"
+              label="自动 colo"
+              :label-col="labelCol"
+              :wrapper-col="wrapperCol"
+            >
+              <a-input
+                v-model:value="cfAutoColosText"
+                placeholder="HKG,SIN,NRT"
+                spellcheck="false"
+                @blur="submitCfAutoColos"
+              />
+              <div class="form-help">
+                逗号分隔的 Cloudflare colo 代码，例如 HKG、SIN、NRT；留空表示不限 colo。
+              </div>
+            </a-form-item>
+            <a-form-item
+              v-if="config.server.cloudflareRoute.preferredEndpoint === 'auto'"
+              label="自动刷新（小时）"
+              :label-col="labelCol"
+              :wrapper-col="wrapperCol"
+            >
+              <a-input-number
+                v-model:value="config.server.cloudflareRoute.autoRefreshHours"
+                :min="1"
+                :max="24"
+              />
             </a-form-item>
             <a-form-item label="模式" :label-col="labelCol" :wrapper-col="wrapperCol">
               <a-select v-model:value="config.server.cloudflareRoute.mode" class="w100">

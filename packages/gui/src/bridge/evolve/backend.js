@@ -462,9 +462,6 @@ async function runEvolve (options, win) {
     logLine(`domain: ${OPT.domain}`)
     logLine(`url:    ${OPT.url}`)
     logLine(`samples: ${OPT.samples}  soak: ${OPT.soak}`)
-    if (base.cloudflareRoute && String(base.cloudflareRoute.preferredEndpoint || '').trim() === 'auto') {
-      logLine('WARN: cloudflareRoute.preferredEndpoint=auto 在当前内核里会被当成域名解析并失败；已跳过 auto，改为测试显式 CF IP/CNAME。')
-    }
 
     const transportMethods = methods.filter(method => method.phase === 'transport')
     const transport = []
