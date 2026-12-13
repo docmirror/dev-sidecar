@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import DevSidecar from '@blue-frontier/dev-sidecar'
 import AdmZip from 'adm-zip'
 import electron from '../../electron.js'
-const { ipcMain, net, session } = electron
+const { ipcMain, net, session, dialog } = electron
 import electronUpdater from 'electron-updater'
 const { autoUpdater } = electronUpdater
 import { createRequire } from 'node:module'
@@ -145,6 +145,29 @@ function getUpdateDownloadDir (app) {
   return fileDir
 }
 
+/**
+ * 等待 WriteStream 真正释放文件句柄。
+ * Windows 上 destroy() 不会同步关闭句柄，立刻删除临时文件可能得到 EBUSY/EPERM。
+ */
+function waitForStreamClose (stream) {
+  if (stream.closed) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    let done = false
+    const finish = () => {
+      if (done) {
+        return
+      }
+      done = true
+      resolve()
+    }
+    stream.once('close', finish)
+    // 兜底：极端情况下 close 事件没有到达，也不能永远卡住。
+    setTimeout(finish, 2000)
+  })
+}
+
 function downloadFile (uri, filePath, onProgress, onSuccess, onError) {
   log.info('download url', uri)
   const proxy = resolveUpdateProxy()
@@ -169,7 +192,7 @@ function downloadFile (uri, filePath, onProgress, onSuccess, onError) {
     let currentRequest = null
     let idleTimer = null
 
-    const fail = (err) => {
+    const fail = async (err) => {
       if (settled) {
         return
       }
@@ -183,10 +206,19 @@ function downloadFile (uri, filePath, onProgress, onSuccess, onError) {
         // ignore
       }
       writeStream.destroy()
-      try {
-        fs.rmSync(tempPath, { force: true })
-      } catch (cleanupError) {
-        log.warn('清理失败的升级包失败:', cleanupError)
+      // Windows 上必须等句柄真正关闭，否则紧接着的 rmSync/重试可能因 EBUSY 失败。
+      await waitForStreamClose(writeStream)
+      for (let i = 0; i < 3; i++) {
+        try {
+          fs.rmSync(tempPath, { force: true })
+          break
+        } catch (cleanupError) {
+          if (i === 2) {
+            log.warn('清理失败的升级包失败:', cleanupError)
+          } else {
+            await new Promise(resolve => setTimeout(resolve, 200))
+          }
+        }
       }
       log.error(direct ? '下载升级包失败（直连）:' : '下载升级包失败:', err)
       if (proxyUrl && !isRetry) {
@@ -643,6 +675,20 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
 
     log.info('开始解压缩，安装升级包:', partPackagePath, target)
 
+    // 先校验 ZIP，再决定是否停 sidecar 或走提权脚本。
+    // 压缩包损坏时不能把代理关掉，也不能让提权脚本先 taskkill 再解压失败。
+    let zip
+    try {
+      zip = new AdmZip(partPackagePath)
+      if (!zip.getEntries().some(entry => entry.entryName === 'app.asar')) {
+        throw new Error('升级包缺少 app.asar')
+      }
+    } catch (e) {
+      log.error('升级包校验失败:', e)
+      sendUpdateMessage({ key: 'error', value: e, error: `升级包校验失败：${e && e.message ? e.message : e}` })
+      return
+    }
+
     if (!canWrite(target)) {
       if (isWindows) {
         // Windows 安装在 Program Files 时普通权限写不进 resources，请求 UAC 后由提权进程解压
@@ -657,13 +703,17 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
     try {
       await beforeQuit()
       // 解压缩
-      const zip = new AdmZip(partPackagePath)
       zip.extractAllTo(target, true)
       log.info('安装完成，重启app')
     } catch (e) {
-      // 解压失败时不能重启退出：那会表现为“点了升级、应用重启、版本却没变”。
+      // beforeQuit 已经停掉 core。这里必须重启应用恢复 sidecar，
+      // 否则会留下“界面还在、代理已停”的状态。
       log.error('安装升级包失败:', e)
-      sendUpdateMessage({ key: 'error', value: e, error: `安装升级包失败：${e && e.message ? e.message : e}` })
+      const errorMsg = `安装升级包失败：${e && e.message ? e.message : e}`
+      sendUpdateMessage({ key: 'error', value: e, error: errorMsg })
+      dialog.showErrorBox('升级失败', `${errorMsg}\n\n应用将重新启动以恢复加速服务。`)
+      app.relaunch()
+      app.exit(0)
       return
     }
     app.relaunch()
