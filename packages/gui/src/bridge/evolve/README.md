@@ -2,6 +2,10 @@
 
 Evolve 用“方法注册表 + 声明式 ops”管理所有优化手段。新增一个优化项只需要加一个方法模块，不需要改引擎、页面或输出逻辑。
 
+## Provider 契约
+
+内置方法是一个 provider；插件可以通过 `getEvolveMethods()` 贡献方法，不需要 import Evolve。完整契约见 [PROVIDER_CONTRACT.md](./PROVIDER_CONTRACT.md)。
+
 ## 结构
 
 ```

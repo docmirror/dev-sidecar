@@ -24,11 +24,20 @@ export const methods = [
   presetIp,
 ]
 
+export const builtinProvider = {
+  id: 'builtin',
+  title: '内置',
+  version: 1,
+  methods: () => methods,
+}
+
 export function listMethods () {
   return methods.map(method => ({
     id: method.id,
     title: method.title,
     phase: method.phase,
     risk: method.risk,
+    provider: builtinProvider.id,
+    providerTitle: builtinProvider.title,
   }))
 }

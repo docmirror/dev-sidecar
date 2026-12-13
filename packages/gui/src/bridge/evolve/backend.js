@@ -6,10 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { fork, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import electron from '../../electron.js'
+import DevSidecar from '@blue-frontier/dev-sidecar'
 import log from '../../utils/util.log.gui.js'
 import { findMapKey, hasDomainInList, withoutDomain } from './methods/keys.js'
 import { applyOps, deepMerge, maxRisk, opsToDiff } from './methods/ops.js'
-import { listMethods, methods } from './methods/index.js'
+import { builtinProvider } from './methods/index.js'
+import { collectMethods } from './methods/providers.js'
 
 const { app } = electron
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -64,6 +66,38 @@ function median (arr) {
   const s = [...arr].sort((a, b) => a - b)
   const m = Math.floor(s.length / 2)
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+
+function getPluginProviders () {
+  const pluginApi = DevSidecar.api && DevSidecar.api.plugin
+  if (!pluginApi) {
+    return []
+  }
+  const providers = []
+  for (const [key, plugin] of Object.entries(pluginApi)) {
+    if (!plugin || typeof plugin.getEvolveMethods !== 'function') {
+      continue
+    }
+    try {
+      const payload = plugin.getEvolveMethods()
+      if (!payload || !Array.isArray(payload.methods) || payload.methods.length === 0) {
+        continue
+      }
+      providers.push({
+        id: `plugin:${key}`,
+        title: key,
+        version: payload.version || 1,
+        methods: () => payload.methods,
+      })
+    } catch (e) {
+      log.warn(`[evolve] 插件 ${key} 的 getEvolveMethods() 失败:`, e.message)
+    }
+  }
+  return providers
+}
+
+function getMethodProviders () {
+  return [builtinProvider, ...getPluginProviders()]
 }
 
 function detectRootDir () {
@@ -463,7 +497,13 @@ async function runEvolve (options, win) {
     logLine(`url:    ${OPT.url}`)
     logLine(`samples: ${OPT.samples}  soak: ${OPT.soak}`)
 
-    const transportMethods = methods.filter(method => method.phase === 'transport')
+    const collected = collectMethods(getMethodProviders())
+    for (const warning of collected.warnings) {
+      logLine(`WARN: ${warning}`)
+    }
+    logLine(`providers: ${collected.providers.map(item => `${item.id}(${item.count})`).join(', ')}`)
+    const allMethods = collected.methods
+    const transportMethods = allMethods.filter(method => method.phase === 'transport')
     const transport = []
     for (const method of transportMethods) {
       const variants = await method.variants(base, ctx)
@@ -497,7 +537,7 @@ async function runEvolve (options, win) {
     const bestTransport = ranked.find(item => item.ok && item.kind === 'transport' && !item.bypass)
     const overlayCandidates = []
     if (bestTransport) {
-      const overlayMethods = methods.filter(method => method.phase === 'overlay')
+      const overlayMethods = allMethods.filter(method => method.phase === 'overlay')
       for (const method of overlayMethods) {
         const variants = await method.variants(base, ctx, bestTransport)
         for (const variant of variants) {
@@ -609,7 +649,14 @@ async function runEvolve (options, win) {
     return {
       output,
       rows: ROWS,
-      methods: listMethods(),
+      methods: allMethods.map(method => ({
+        id: method.id,
+        title: method.title,
+        phase: method.phase,
+        risk: method.risk,
+        provider: method.provider,
+        providerTitle: method.providerTitle,
+      })),
       best: winner.name,
       warnings,
       safer: bestSafe ? { name: bestSafe.name, ttfbMs: Math.round(bestSafe.ttfb) } : null,

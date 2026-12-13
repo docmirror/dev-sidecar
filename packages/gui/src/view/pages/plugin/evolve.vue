@@ -20,7 +20,9 @@
 
       <div v-if="supportedMethods.length" class="evolve-methods">
         <span class="evolve-methods-label">覆盖手段：</span>
-        <a-tag v-for="method in supportedMethods" :key="method.id">{{ method.title }}</a-tag>
+        <a-tag v-for="method in supportedMethods" :key="method.id">
+          {{ method.title }}<span v-if="method.provider && method.provider !== 'builtin'"> · {{ method.providerTitle }}</span>
+        </a-tag>
       </div>
 
       <a-alert v-if="error" type="error" :message="error" show-icon class="evolve-alert" />
