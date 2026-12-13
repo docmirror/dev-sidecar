@@ -3,6 +3,9 @@ export default {
   title: 'DNS 提供者',
   phase: 'transport',
   risk: 'destructive',
+  slot: 'dns.provider',
+  priority: 60,
+  conflicts: ['ech', 'presetIp'],
   variants (base, ctx) {
     return Object.keys(base.dns.providers || {}).map(provider => ({
       id: `dns-${provider}`,

@@ -3,6 +3,9 @@ export default {
   title: 'IPv4 / IPv6',
   phase: 'transport',
   risk: 'modifies',
+  slot: 'dns.family',
+  priority: 10,
+  conflicts: [],
   variants (base, ctx) {
     return [{
       id: 'dns-family-4',

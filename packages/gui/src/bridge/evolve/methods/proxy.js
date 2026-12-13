@@ -5,6 +5,9 @@ export default {
   title: 'proxy / 镜像规则',
   phase: 'transport',
   risk: 'destructive',
+  slot: 'intercept.proxy',
+  priority: 50,
+  conflicts: [],
   variants (base, ctx) {
     const rules = base.intercepts[ctx.hostKey] || {}
     const ruleKey = findPathKey(rules, ctx.url)

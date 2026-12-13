@@ -4,6 +4,29 @@
 // Evolve 只认识 variants 返回的声明式 ops，不关心方法来自内置还是插件。
 export const CONTRACT_VERSION = 1
 
+// 两个方法是否互斥：显式 conflicts、通配 *，或落在同一个 slot。
+export function isConflicting (a, b) {
+  if (!a || !b) {
+    return false
+  }
+  const aConflicts = a.conflicts || []
+  const bConflicts = b.conflicts || []
+  if (aConflicts.includes('*') || bConflicts.includes('*')) {
+    return true
+  }
+  if (a.id && bConflicts.includes(a.id)) {
+    return true
+  }
+  if (b.id && aConflicts.includes(b.id)) {
+    return true
+  }
+  return !!(a.slot && b.slot && a.slot === b.slot)
+}
+
+export function sortByPriority (methods) {
+  return [...methods].sort((a, b) => (b.priority || 0) - (a.priority || 0))
+}
+
 export function collectMethods (providers) {
   const methods = []
   const providerInfo = []
@@ -44,6 +67,9 @@ export function collectMethods (providers) {
       seen.add(method.id)
       methods.push({
         ...method,
+        conflicts: Array.isArray(method.conflicts) ? method.conflicts : [],
+        priority: Number(method.priority) || 0,
+        slot: method.slot || null,
         provider: id,
         providerTitle: provider.title || id,
       })

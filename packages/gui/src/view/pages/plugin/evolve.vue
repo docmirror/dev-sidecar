@@ -20,7 +20,11 @@
 
       <div v-if="supportedMethods.length" class="evolve-methods">
         <span class="evolve-methods-label">覆盖手段：</span>
-        <a-tag v-for="method in supportedMethods" :key="method.id">
+        <a-tag
+          v-for="method in supportedMethods"
+          :key="method.id"
+          :title="method.conflicts && method.conflicts.length ? `互斥: ${method.conflicts.join(', ')}；优先级 ${method.priority}` : `优先级 ${method.priority}`"
+        >
           {{ method.title }}<span v-if="method.provider && method.provider !== 'builtin'"> · {{ method.providerTitle }}</span>
         </a-tag>
       </div>

@@ -11,7 +11,7 @@ import log from '../../utils/util.log.gui.js'
 import { findMapKey, hasDomainInList, withoutDomain } from './methods/keys.js'
 import { applyOps, deepMerge, maxRisk, opsToDiff } from './methods/ops.js'
 import { builtinProvider } from './methods/index.js'
-import { collectMethods } from './methods/providers.js'
+import { collectMethods, isConflicting, sortByPriority } from './methods/providers.js'
 
 const { app } = electron
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -264,7 +264,20 @@ function rank (a, b) {
   if (an !== bn) {
     return bn - an
   }
-  return a.ttfb - b.ttfb
+  if (!Number.isFinite(a.ttfb) || !Number.isFinite(b.ttfb)) {
+    return 0
+  }
+  const ttfbDiff = a.ttfb - b.ttfb
+  // 测量差在噪声范围内时，用冲突/优先级做确定性裁决。
+  if (Math.abs(ttfbDiff) > 5) {
+    return ttfbDiff
+  }
+  const aMethod = { id: a.method, conflicts: a.methodConflicts || [], slot: a.methodSlot }
+  const bMethod = { id: b.method, conflicts: b.methodConflicts || [], slot: b.methodSlot }
+  if (isConflicting(aMethod, bMethod)) {
+    return (b.methodPriority || 0) - (a.methodPriority || 0)
+  }
+  return ttfbDiff
 }
 
 async function stopChild (child) {
@@ -475,6 +488,9 @@ function makeCandidate (method, variant) {
     warning: variant.warning || method.warning || null,
     direct: !!variant.direct,
     echOn: variant.echOn,
+    methodConflicts: Array.isArray(method.conflicts) ? method.conflicts : [],
+    methodPriority: Number(method.priority) || 0,
+    methodSlot: method.slot || null,
   }
 }
 
@@ -537,8 +553,13 @@ async function runEvolve (options, win) {
     const bestTransport = ranked.find(item => item.ok && item.kind === 'transport' && !item.bypass)
     const overlayCandidates = []
     if (bestTransport) {
-      const overlayMethods = allMethods.filter(method => method.phase === 'overlay')
+      const overlayMethods = sortByPriority(allMethods.filter(method => method.phase === 'overlay'))
+      const bestMethod = { id: bestTransport.method, conflicts: bestTransport.methodConflicts || [], slot: bestTransport.methodSlot }
       for (const method of overlayMethods) {
+        if (isConflicting(method, bestMethod)) {
+          logLine(`skip overlay ${method.id}: 与 ${bestTransport.method} 互斥`)
+          continue
+        }
         const variants = await method.variants(base, ctx, bestTransport)
         for (const variant of variants) {
           overlayCandidates.push({ method, variant })
@@ -560,6 +581,9 @@ async function runEvolve (options, win) {
         risk: maxRisk(bestTransport.risk, baseCandidate.risk),
         warning: [bestTransport.warning, baseCandidate.warning].filter(Boolean).join(' '),
         echOn: bestTransport.echOn,
+        methodConflicts: [...new Set([...(bestTransport.methodConflicts || []), ...(baseCandidate.methodConflicts || [])])],
+        methodPriority: Math.max(bestTransport.methodPriority || 0, baseCandidate.methodPriority || 0),
+        methodSlot: null,
       }
       candidate.bypass = candidate.risk === 'bypass'
       candidate.destructive = candidate.risk === 'destructive'
@@ -656,6 +680,9 @@ async function runEvolve (options, win) {
         risk: method.risk,
         provider: method.provider,
         providerTitle: method.providerTitle,
+        conflicts: method.conflicts,
+        priority: method.priority,
+        slot: method.slot,
       })),
       best: winner.name,
       warnings,

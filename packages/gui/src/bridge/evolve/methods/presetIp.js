@@ -5,13 +5,11 @@ export default {
   title: '预设 IP',
   phase: 'overlay',
   risk: 'modifies',
+  slot: 'dns.presetIp',
+  priority: 40,
+  conflicts: ['cloudflare', 'nat64'],
   async variants (base, ctx, best) {
     if (!best || best.direct || best.bypass) {
-      return []
-    }
-    // CF 路由和预设 IP 互斥：预设 IP 优先会让 CF 路由失效，
-    // 因此不要在被选中的 CF 路由 transport 上再叠加预设 IP。
-    if (best.method === 'cloudflare') {
       return []
     }
     const candidates = new Set(Object.keys(ctx.presetMap))

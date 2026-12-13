@@ -3,6 +3,9 @@ export default {
   title: 'SNI 改写',
   phase: 'transport',
   risk: 'destructive',
+  slot: 'intercept.sni',
+  priority: 30,
+  conflicts: ['ech', 'nat64'],
   variants (base, ctx) {
     const variants = []
     for (const sni of ['baidu.com', 'g.cn', 'www.baidu.com', '']) {

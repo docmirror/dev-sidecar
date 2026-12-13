@@ -3,6 +3,9 @@ export default {
   title: 'ECH',
   phase: 'transport',
   risk: 'destructive',
+  slot: 'dns.ech',
+  priority: 90,
+  conflicts: ['sni', 'dns'],
   variants (base, ctx) {
     if (ctx.echHas) {
       return [{

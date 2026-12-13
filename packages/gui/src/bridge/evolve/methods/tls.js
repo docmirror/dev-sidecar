@@ -3,6 +3,9 @@ export default {
   title: 'TLS 版本兼容',
   phase: 'transport',
   risk: 'modifies',
+  slot: 'setting.tls',
+  priority: 10,
+  conflicts: [],
   variants (base, ctx) {
     if (base.setting && base.setting.allowTls12 === true) {
       return []

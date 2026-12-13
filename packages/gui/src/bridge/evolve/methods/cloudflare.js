@@ -15,6 +15,9 @@ export default {
   title: 'Cloudflare 路由',
   phase: 'transport',
   risk: 'modifies',
+  slot: 'route.cloudflare',
+  priority: 80,
+  conflicts: ['presetIp'],
   variants (base, ctx) {
     const cf = base.cloudflareRoute || {}
     const variants = []

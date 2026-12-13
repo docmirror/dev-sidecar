@@ -3,6 +3,9 @@ export default {
   title: '当前配置',
   phase: 'transport',
   risk: 'none',
+  slot: 'baseline',
+  priority: 0,
+  conflicts: [],
   variants (base, ctx) {
     return [{
       id: 'baseline',

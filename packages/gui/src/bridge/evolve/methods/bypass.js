@@ -3,6 +3,9 @@ export default {
   title: '直连 / 白名单',
   phase: 'transport',
   risk: 'bypass',
+  slot: 'bypass',
+  priority: 0,
+  conflicts: ['*'],
   variants (base, ctx) {
     return [
       {

@@ -19,8 +19,11 @@ Evolve 通过 provider 发现优化手段。内置方法是一个 provider；插
 {
   id: 'xget-release',      // 全局唯一
   title: 'Xget Release 镜像',
-  phase: 'transport',      // transport：和现有配置并列测试；overlay：叠加在最優 transport 上
+  phase: 'transport',      // transport：和现有配置并列测试；overlay：叠加在最优 transport 上
   risk: 'modifies',        // none | modifies | destructive | bypass
+  slot: 'intercept.proxy', // 可选：同一个 slot 内的手段互斥
+  conflicts: ['presetIp'], // 可选：显式互斥的方法 id，'*' 表示与所有方法互斥
+  priority: 80,            // 可选：互斥手段在测量差 <= 5ms 时，数值大的胜出
   variants (base, ctx, best) {
     return Variant[]
   },
@@ -46,6 +49,33 @@ Evolve 通过 provider 发现优化手段。内置方法是一个 provider；插
   direct: false,           // 可选，true 表示不走代理的直连测试
 }
 ```
+
+## 互斥与优先级
+
+- `conflicts` 是双向的：A 写了 B，和 B 写了 A 等价。
+- `conflicts: ['*']` 表示不能与任何其它方法组合，典型是直连/白名单。
+- 同一个 `slot` 默认互斥，用于表达“同一类配置只能选一个”，例如 `dns.presetIp`、`route.cloudflare`。
+- transport 方法之间是备选关系，Evolve 分别测试；overlay 方法只叠加到最佳 transport 上。
+- overlay 叠加前会检查与最佳 transport 的互斥关系，冲突时跳过并记录日志。
+- 多个 overlay 按 `priority` 从高到低处理；高优先级先应用，冲突的低优先级被跳过。
+- 排名先看成功率和样本数，再看 TTFB；两个互斥候选的 TTFB 差在 5ms 以内时，用 `priority` 决定，保证结果确定。
+- `priority` 不替代测量：性能差超过噪声范围时仍然以实测为准。
+
+内置方法的当前关系：
+
+| 方法 | slot | conflicts | priority |
+| --- | --- | --- | --- |
+| bypass | bypass | * | 0 |
+| ech | dns.ech | sni, dns | 90 |
+| cloudflare | route.cloudflare | presetIp | 80 |
+| nat64 | dns.nat64 | sni, presetIp, dns | 70 |
+| dns | dns.provider | ech, presetIp | 60 |
+| proxy | intercept.proxy |  | 50 |
+| presetIp | dns.presetIp | cloudflare, nat64 | 40 |
+| sni | intercept.sni | ech, nat64 | 30 |
+| family | dns.family |  | 10 |
+| tls | setting.tls |  | 10 |
+| baseline | baseline |  | 0 |
 
 ## Action 词汇（v1）
 
