@@ -675,18 +675,8 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
 
     log.info('开始解压缩，安装升级包:', partPackagePath, target)
 
-    if (!canWrite(target)) {
-      if (isWindows) {
-        // Windows 安装在 Program Files 时普通权限写不进 resources，请求 UAC 后由提权进程解压
-        await updatePartElevated(app, partPackagePath, target)
-        return
-      }
-      log.warn('安装目录不可写，改用完整安装包')
-      downloadFull(app, value)
-      return
-    }
-
-    // 先校验 ZIP 再停 sidecar：压缩包损坏时不要把代理关掉。
+    // 先校验 ZIP，再决定是否停 sidecar 或走提权脚本。
+    // 压缩包损坏时不能把代理关掉，也不能让提权脚本先 taskkill 再解压失败。
     let zip
     try {
       zip = new AdmZip(partPackagePath)
@@ -696,6 +686,17 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
     } catch (e) {
       log.error('升级包校验失败:', e)
       sendUpdateMessage({ key: 'error', value: e, error: `升级包校验失败：${e && e.message ? e.message : e}` })
+      return
+    }
+
+    if (!canWrite(target)) {
+      if (isWindows) {
+        // Windows 安装在 Program Files 时普通权限写不进 resources，请求 UAC 后由提权进程解压
+        await updatePartElevated(app, partPackagePath, target)
+        return
+      }
+      log.warn('安装目录不可写，改用完整安装包')
+      downloadFull(app, value)
       return
     }
 
