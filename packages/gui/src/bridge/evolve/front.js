@@ -1,4 +1,4 @@
-function install (app, api) {
+function install (_app, api) {
   api.evolve = {
     run (options) {
       api.ipc.send('evolve', { key: 'run', options })
