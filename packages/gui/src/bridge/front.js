@@ -1,6 +1,7 @@
 // import api from './api/front'
 import autoStart from './auto-start/front'
 import diagnostics from './diagnostics/front'
+import evolve from './evolve/front'
 import error from './error/front'
 import feedback from './feedback/front'
 import fileSelector from './file-selector/front'
@@ -17,6 +18,7 @@ const modules = {
   autoStart,
   onClose,
   diagnostics, // 网页诊断
+  evolve, // 域名优化
   feedback, // 反馈：打包日志并打开 issue
 }
 export default {

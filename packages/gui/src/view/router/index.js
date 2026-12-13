@@ -5,6 +5,7 @@ import Overwall from '../pages/plugin/overwall'
 import Pip from '../pages/plugin/pip'
 import Xget from '../pages/plugin/xget.vue'
 import FreeEye from '../pages/plugin/free-eye.vue'
+import Evolve from '../pages/plugin/evolve.vue'
 import WebDiagnostics from '../pages/plugin/web-diagnostics.vue'
 import P2p from '../pages/plugin/p2p.vue'
 import Proxy from '../pages/proxy'
@@ -30,6 +31,7 @@ const routes = [
   { path: '/plugin/pip', component: Pip },
   { path: '/plugin/xget', component: Xget },
   { path: '/plugin/free-eye', component: FreeEye },
+  { path: '/plugin/evolve', component: Evolve },
   { path: '/plugin/web-diagnostics', component: WebDiagnostics },
   { path: '/plugin/overwall', component: Overwall },
   { path: '/plugin/p2p', component: P2p },
