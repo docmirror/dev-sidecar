@@ -18,6 +18,11 @@
         </a-form-item>
       </a-form>
 
+      <div v-if="supportedMethods.length" class="evolve-methods">
+        <span class="evolve-methods-label">覆盖手段：</span>
+        <a-tag v-for="method in supportedMethods" :key="method.id">{{ method.title }}</a-tag>
+      </div>
+
       <a-alert v-if="error" type="error" :message="error" show-icon class="evolve-alert" />
       <a-alert
         v-if="warnings.length"
@@ -108,6 +113,9 @@ export default {
     warnings () {
       return this.result?.output?._evolve?.warnings || []
     },
+    supportedMethods () {
+      return this.result?.methods || []
+    },
   },
   mounted () {
     this.evolveHandler = (event, message) => this.handleEvolve(message)
@@ -190,6 +198,14 @@ export default {
 }
 .evolve-cancel {
   margin-left: 8px;
+}
+.evolve-methods {
+  margin: 8px 0 12px;
+  line-height: 2;
+}
+.evolve-methods-label {
+  margin-right: 8px;
+  color: rgba(127, 127, 127, 0.95);
 }
 .evolve-alert {
   margin: 12px 0;

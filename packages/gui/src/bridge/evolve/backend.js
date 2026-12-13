@@ -2,12 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
-import dns from 'node:dns'
 import { fileURLToPath } from 'node:url'
 import { fork, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import electron from '../../electron.js'
 import log from '../../utils/util.log.gui.js'
+import { findMapKey, hasDomainInList, withoutDomain } from './methods/keys.js'
+import { applyOps, deepMerge, maxRisk, opsToDiff } from './methods/ops.js'
+import { listMethods, methods } from './methods/index.js'
 
 const { app } = electron
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -62,81 +64,6 @@ function median (arr) {
   const s = [...arr].sort((a, b) => a - b)
   const m = Math.floor(s.length / 2)
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
-}
-
-function keyMatches (key, host) {
-  if (key === host) {
-    return true
-  }
-  if (key === `*.${host}` || key === `*${host}`) {
-    return true
-  }
-  let re = null
-  if (key.startsWith('^')) {
-    re = key
-  } else if (key.includes('*')) {
-    const escaped = key
-      .replace(/\\/g, '\\\\')
-      .replace(/\./g, '\\.')
-      .replace(/\*/g, '.*')
-    re = `^${escaped}$`
-  } else {
-    return false
-  }
-  try {
-    return new RegExp(re).test(host)
-  } catch {
-    return false
-  }
-}
-
-function findMapKey (map, host) {
-  for (const key of Object.keys(map || {})) {
-    if (keyMatches(key, host)) {
-      return key
-    }
-  }
-  return null
-}
-
-function findPathKey (rules, url) {
-  let u
-  try {
-    u = new URL(url)
-  } catch {
-    return null
-  }
-  const p = u.pathname + u.search
-  for (const key of Object.keys(rules || {})) {
-    try {
-      if (new RegExp(key).test(p)) {
-        return key
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return null
-}
-
-function hasDomainInList (list, host) {
-  return (list || []).some(item => keyMatches(item, host))
-}
-
-function withoutDomain (list, host) {
-  return (list || []).filter(item => !keyMatches(item, host))
-}
-
-function deepMerge (a, b) {
-  const out = Array.isArray(a) ? [...a] : { ...(a || {}) }
-  for (const [key, value] of Object.entries(b || {})) {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      out[key] = deepMerge(out[key], value)
-    } else {
-      out[key] = Array.isArray(value) ? [...value] : value
-    }
-  }
-  return out
 }
 
 function detectRootDir () {
@@ -326,7 +253,7 @@ async function measureWithProxy (candidate, base, count, interval) {
     throw new Error('已取消')
   }
   const cfg = clone(base)
-  candidate.mutate(cfg)
+  applyOps(cfg, candidate.ops || [])
   cfg.port = await freePort()
   cfg.host = '127.0.0.1'
   cfg.enabled = true
@@ -400,7 +327,7 @@ function recordRow (result) {
   const total = result.samples ? result.samples.length : 0
   const row = {
     name: result.name,
-    risk: !!(result.bypass || result.destructive || result.modifies),
+    risk: !!result.risk && result.risk !== 'none',
     ok: !!result.ok,
     code: result.code || 0,
     ttfb: Number.isFinite(result.ttfb) ? Math.round(result.ttfb) : null,
@@ -418,7 +345,7 @@ function recordRow (result) {
 }
 
 function printRow (result) {
-  const tag = (result.bypass || result.destructive || result.modifies) ? ' [risk]' : ''
+  const tag = result.risk && result.risk !== 'none' ? ' [risk]' : ''
   const name = `${result.name}${tag}`.padEnd(26).slice(0, 26)
   if (!result.ok) {
     logLine(`  ${name} FAIL  ${result.error || 'no response'}`)
@@ -481,223 +408,42 @@ function buildContext (base) {
   const echPreSetHas = hasDomainInList(ech.preSetIpDomains, domain)
   const echPreSetWith = echPreSetHas ? ech.preSetIpDomains : [...ech.preSetIpDomains, domain]
   const presetMap = base.preSetIpList[presetKey] || {}
-  return { domain, hostKey, presetKey, mappingKey, echHas, echWithout, echWith, echPreSetWith, presetMap }
+  return {
+    domain,
+    hostKey,
+    presetKey,
+    mappingKey,
+    echHas,
+    echWithout,
+    echWith,
+    echPreSetWith,
+    presetMap,
+    url: OPT.url,
+    maxIp: OPT.maxIp,
+  }
 }
 
-function buildTransportCandidates (base, ctx) {
-  const candidates = []
-  const { domain, hostKey, presetKey, mappingKey } = ctx
-
-  candidates.push({ id: 'baseline', name: 'baseline (current config)', kind: 'transport', echOn: ctx.echHas, mutate () {}, diff: {} })
-
-  candidates.push({
-    id: 'direct',
-    name: 'direct (no proxy)',
-    kind: 'direct',
-    direct: true,
-    bypass: true,
-    warning: '直连会绕过 sidecar 的 MITM，现有 intercepts（镜像、脚本、缓存）对该域名不再生效；直连在受限网络中通常不稳定，需要长时间复核。',
-    echOn: false,
-    diff: { whiteList: { [domain]: true } },
-  })
-
-  candidates.push({
-    id: 'whitelist',
-    name: 'sidecar whitelist (tunnel)',
-    kind: 'transport',
-    bypass: true,
-    warning: '白名单会绕过 MITM，现有 intercepts（镜像、脚本、缓存）对该域名不再生效；需要复核直连稳定性。',
-    echOn: false,
-    mutate (cfg) {
-      cfg.whiteList[domain] = true
-    },
-    diff: { whiteList: { [domain]: true } },
-  })
-
-  if (ctx.echHas) {
-    candidates.push({
-      id: 'ech-off',
-      name: 'ECH off',
-      kind: 'transport',
-      destructive: true,
-      warning: '会从 ECH 域名列表移除该域名，可能降低对 SNI 阻断的抵抗能力。',
-      echOn: false,
-      mutate (cfg) {
-        cfg.dns.ech.domains = [...ctx.echWithout]
-      },
-      diff: { dns: { ech: { domains: [...ctx.echWithout] } } },
-    })
-  } else {
-    candidates.push({
-      id: 'ech-on',
-      name: 'ECH on',
-      kind: 'transport',
-      modifies: true,
-      warning: '会把该域名加入 ECH 列表，强制走 ECH DNS/直连路径；域名不支持 ECH 时会退化为普通 TLS，需复核。',
-      echOn: true,
-      mutate (cfg) {
-        cfg.dns.ech.domains = [...ctx.echWith]
-      },
-      diff: { dns: { ech: { domains: [...ctx.echWith] } } },
-    })
+function makeCandidate (method, variant) {
+  const ops = variant.ops || []
+  const risk = variant.risk || method.risk || 'none'
+  return {
+    id: variant.id,
+    name: variant.name,
+    method: method.id,
+    methodTitle: method.title,
+    kind: method.phase === 'overlay' ? 'overlay' : 'transport',
+    ops,
+    diff: variant.diff || opsToDiff(ops),
+    risk,
+    bypass: risk === 'bypass',
+    destructive: risk === 'destructive',
+    modifies: risk === 'modifies',
+    warning: variant.warning || method.warning || null,
+    direct: !!variant.direct,
+    echOn: variant.echOn,
   }
-
-  for (const sni of ['baidu.com', 'g.cn', 'www.baidu.com', '']) {
-    for (const insecure of [false, true]) {
-      const id = `sni-${sni || 'none'}${insecure ? '-insecure' : ''}`
-      const action = { sni }
-      if (insecure) {
-        action.unVerifySsl = true
-      }
-      candidates.push({
-        id,
-        name: id,
-        kind: 'transport',
-        destructive: true,
-        modifies: true,
-        warning: `会关闭该域名的 ECH，并把默认 SNI 覆盖为 ${sni || '关闭 SNI'}；其它路径需要复核。`,
-        echOn: false,
-        mutate (cfg) {
-          cfg.dns.ech.domains = [...ctx.echWithout]
-          const rules = { ...(cfg.intercepts[hostKey] || {}) }
-          rules['.*'] = { ...(rules['.*'] || {}), ...action }
-          cfg.intercepts[hostKey] = rules
-        },
-        diff: {
-          intercepts: { [hostKey]: { '.*': action } },
-          dns: { ech: { domains: [...ctx.echWithout] } },
-        },
-      })
-    }
-  }
-
-  for (const provider of Object.keys(base.dns.providers || {})) {
-    candidates.push({
-      id: `dns-${provider}`,
-      name: `dns ${provider}`,
-      kind: 'transport',
-      destructive: true,
-      warning: `会删除该域名的预设 IP 并关闭 ECH，改用 DNS ${provider}；解析结果和其它路径需要复核。`,
-      echOn: false,
-      mutate (cfg) {
-        cfg.dns.ech.domains = [...ctx.echWithout]
-        if (ctx.presetKey) {
-          delete cfg.preSetIpList[ctx.presetKey]
-        }
-        cfg.dns.mapping[mappingKey] = provider
-      },
-      diff: deepMerge(
-        { dns: { mapping: { [mappingKey]: provider }, ech: { domains: [...ctx.echWithout] } } },
-        ctx.presetKey ? { preSetIpList: { [ctx.presetKey]: null } } : {},
-      ),
-    })
-  }
-
-  candidates.push({
-    id: 'dns-family-4',
-    name: 'dns family IPv4',
-    kind: 'transport',
-    modifies: true,
-    warning: '会为该域名固定使用 IPv4 解析，需复核其它路径和 IPv6 环境。',
-    echOn: ctx.echHas,
-    mutate (cfg) {
-      if (!cfg.dns.familyMapping) {
-        cfg.dns.familyMapping = {}
-      }
-      cfg.dns.familyMapping[mappingKey] = '4'
-    },
-    diff: { dns: { familyMapping: { [mappingKey]: '4' } } },
-  })
-
-  if (base.setting && base.setting.allowTls12 !== true) {
-    candidates.push({
-      id: 'tls12',
-      name: 'allow TLS 1.2',
-      kind: 'transport',
-      modifies: true,
-      warning: '会放宽 TLS 版本限制，可能降低安全性；仅在目标站点不支持更高版本时使用。',
-      echOn: ctx.echHas,
-      mutate (cfg) {
-        cfg.setting.allowTls12 = true
-      },
-      diff: { setting: { allowTls12: true } },
-    })
-  }
-
-  const ruleKey = findPathKey(base.intercepts[hostKey], OPT.url)
-  const rule = ruleKey ? base.intercepts[hostKey][ruleKey] : null
-  if (rule && rule.proxy) {
-    candidates.push({
-      id: 'proxy-off',
-      name: 'remove matching proxy rule',
-      kind: 'transport',
-      destructive: true,
-      warning: '会删除该 URL 命中的现有 proxy 规则，镜像/缓存/脚本等能力可能丢失；其它路径需要复核。',
-      echOn: ctx.echHas,
-      mutate (cfg) {
-        delete cfg.intercepts[hostKey][ruleKey]
-      },
-      diff: { intercepts: { [hostKey]: { [ruleKey]: null } } },
-    })
-    const backups = Array.isArray(rule.backup) ? rule.backup : []
-    backups.forEach((backup, index) => {
-      const target = String(backup)
-      candidates.push({
-        id: `proxy-backup-${index + 1}`,
-        name: `proxy backup ${index + 1}`,
-        kind: 'transport',
-        destructive: true,
-        warning: '会替换该 URL 的 proxy 目标并删除原备份列表；其它路径需要复核。',
-        echOn: ctx.echHas,
-        mutate (cfg) {
-          const next = { ...rule, proxy: target }
-          delete next.backup
-          cfg.intercepts[hostKey][ruleKey] = next
-        },
-        diff: { intercepts: { [hostKey]: { [ruleKey]: { proxy: target, backup: null } } } },
-      })
-    })
-  }
-
-  const nat64 = base.dns.nat64 || {}
-  if (nat64.enabled && nat64.prefix && !hasDomainInList(nat64.domains, domain)) {
-    const nat64With = [...(nat64.domains || []), domain]
-    candidates.push({
-      id: 'nat64',
-      name: 'NAT64 + ECH',
-      kind: 'transport',
-      destructive: true,
-      warning: '会为该域名启用 NAT64，需要确认 NAT64 网关可用且其它路径不受影响。',
-      echOn: true,
-      mutate (cfg) {
-        cfg.dns.nat64.domains = nat64With
-      },
-      diff: { dns: { nat64: { domains: nat64With } } },
-    })
-  }
-
-  return candidates
 }
 
-function presetDiffFor (ctx, ip) {
-  const diff = {}
-  for (const old of Object.keys(ctx.presetMap)) {
-    diff[old] = null
-  }
-  diff[ip] = true
-  return diff
-}
-
-async function resolveIps (ctx) {
-  const set = new Set(Object.keys(ctx.presetMap))
-  try {
-    const v4 = await dns.promises.resolve4(ctx.domain)
-    v4.forEach(ip => set.add(ip))
-  } catch {
-    // ignore
-  }
-  return [...set]
-}
 
 async function runEvolve (options, win) {
   OPT = { ...DEFAULTS, ...options }
@@ -717,7 +463,15 @@ async function runEvolve (options, win) {
     logLine(`url:    ${OPT.url}`)
     logLine(`samples: ${OPT.samples}  soak: ${OPT.soak}`)
 
-    const transport = buildTransportCandidates(base, ctx)
+    const transportMethods = methods.filter(method => method.phase === 'transport')
+    const transport = []
+    for (const method of transportMethods) {
+      const variants = await method.variants(base, ctx)
+      for (const variant of variants) {
+        transport.push(makeCandidate(method, variant))
+      }
+    }
+
     const results = []
     let index = 0
     const totalPlanned = transport.length
@@ -741,51 +495,47 @@ async function runEvolve (options, win) {
 
     const ranked = [...results].sort(rank)
     const bestTransport = ranked.find(item => item.ok && item.kind === 'transport' && !item.bypass)
-    const ipResults = []
+    const overlayCandidates = []
     if (bestTransport) {
-      const ips = await resolveIps(ctx)
-      const maxIp = Math.max(0, OPT.maxIp)
-      logLine(`best transport: ${bestTransport.name}; testing ${Math.min(ips.length, maxIp)} preset IP(s)`)
-      for (const ip of ips.slice(0, maxIp)) {
-        if (STATE.cancelled) {
-          throw new Error('已取消')
-        }
-        index++
-        const preset = presetDiffFor(ctx, ip)
-        let diff = deepMerge(clone(bestTransport.diff || {}), { preSetIpList: { [ctx.presetKey]: preset } })
-        if (bestTransport.echOn) {
-          diff = deepMerge(diff, { dns: { ech: { preSetIpDomains: [...ctx.echPreSetWith] } } })
-        }
-        const candidate = {
-          id: `ip-${ip}`,
-          name: `ip ${ip}`,
-          kind: 'ip',
-          modifies: true,
-          destructive: !!bestTransport.destructive,
-          warning: [bestTransport.warning, `会把该域名的预设 IP 列表替换为 ${ip}；其它路径需要复核。`].filter(Boolean).join(' '),
-          echOn: bestTransport.echOn,
-          mutate (cfg) {
-            bestTransport.mutate(cfg)
-            cfg.preSetIpList[ctx.presetKey] = { [ip]: true }
-            if (bestTransport.echOn) {
-              cfg.dns.ech.preSetIpDomains = [...ctx.echPreSetWith]
-            }
-          },
-          diff,
-        }
-        try {
-          ipResults.push(await runProxyCandidate(candidate, base, index, totalPlanned + Math.min(ips.length, maxIp)))
-        } catch (e) {
-          if (STATE.cancelled) {
-            throw e
-          }
-          logLine(`  ${candidate.name} ERROR ${e.message}`)
-          ipResults.push({ ...candidate, ok: false, error: e.message })
+      const overlayMethods = methods.filter(method => method.phase === 'overlay')
+      for (const method of overlayMethods) {
+        const variants = await method.variants(base, ctx, bestTransport)
+        for (const variant of variants) {
+          overlayCandidates.push({ method, variant })
         }
       }
     }
+    const totalAll = totalPlanned + overlayCandidates.length
+    const overlayResults = []
+    for (const { method, variant } of overlayCandidates) {
+      if (STATE.cancelled) {
+        throw new Error('已取消')
+      }
+      index++
+      const baseCandidate = makeCandidate(method, variant)
+      const candidate = {
+        ...baseCandidate,
+        ops: [...(bestTransport.ops || []), ...(variant.ops || [])],
+        diff: deepMerge(bestTransport.diff || {}, baseCandidate.diff || {}),
+        risk: maxRisk(bestTransport.risk, baseCandidate.risk),
+        warning: [bestTransport.warning, baseCandidate.warning].filter(Boolean).join(' '),
+        echOn: bestTransport.echOn,
+      }
+      candidate.bypass = candidate.risk === 'bypass'
+      candidate.destructive = candidate.risk === 'destructive'
+      candidate.modifies = candidate.risk === 'modifies'
+      try {
+        overlayResults.push(await runProxyCandidate(candidate, base, index, totalAll))
+      } catch (e) {
+        if (STATE.cancelled) {
+          throw e
+        }
+        logLine(`  ${candidate.name} ERROR ${e.message}`)
+        overlayResults.push({ ...candidate, ok: false, error: e.message })
+      }
+    }
 
-    const all = [...results, ...ipResults]
+    const all = [...results, ...overlayResults]
     if (OPT.soak > 0) {
       const targets = [...all].filter(item => item.ok).sort(rank).slice(0, 3)
       if (targets.length > 0) {
@@ -818,11 +568,11 @@ async function runEvolve (options, win) {
     if (winner.samples && winner.good < winner.samples.length) {
       warnings.push(`采样 ${winner.good}/${winner.samples.length} 成功，稳定性不足。`)
     }
-    if (winner.bypass) {
+    if (winner.risk === 'bypass') {
       warnings.push('这是直连/白名单方案，属于现有手段的子集，长期稳定性需要复核。')
-    } else if (winner.destructive) {
+    } else if (winner.risk === 'destructive') {
       warnings.push('该配置删除了现有规则或能力，属于现有手段的子集，应用前请复核。')
-    } else if (winner.modifies) {
+    } else if (winner.risk === 'modifies') {
       warnings.push('该配置覆盖了现有规则，应用前请复核。')
     }
 
@@ -844,7 +594,7 @@ async function runEvolve (options, win) {
         best: winner.name,
         ttfbMs: Math.round(winner.ttfb),
         samples: { total: winner.samples.length, success: winner.good },
-        risk: winner.bypass ? 'bypass' : winner.destructive ? 'destructive' : winner.modifies ? 'modifies' : 'none',
+        risk: winner.risk,
         warnings,
         saferAlternative: bestSafe && bestSafe !== winner
           ? {
@@ -859,6 +609,7 @@ async function runEvolve (options, win) {
     return {
       output,
       rows: ROWS,
+      methods: listMethods(),
       best: winner.name,
       warnings,
       safer: bestSafe ? { name: bestSafe.name, ttfbMs: Math.round(bestSafe.ttfb) } : null,
