@@ -89,6 +89,13 @@ export function applyOps (cfg, ops) {
         cfg.dns.nat64.domains = [...op.domains]
         break
       }
+      case 'setCloudflareRoute': {
+        cfg.cloudflareRoute = {
+          ...(cfg.cloudflareRoute || {}),
+          ...op.patch,
+        }
+        break
+      }
       default:
         throw new Error(`unknown evolve op: ${op.type}`)
     }
@@ -121,6 +128,8 @@ function opToDiff (op) {
       return { intercepts: { [op.host]: { [op.path]: op.patch } } }
     case 'addNat64':
       return { dns: { nat64: { domains: [...op.domains] } } }
+    case 'setCloudflareRoute':
+      return { cloudflareRoute: { ...op.patch } }
     default:
       throw new Error(`unknown evolve op: ${op.type}`)
   }
