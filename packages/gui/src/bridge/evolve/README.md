@@ -4,7 +4,7 @@ Evolve 用“方法注册表 + 声明式 ops”管理所有优化手段。新增
 
 ## 组合求解器
 
-单方法筛选后，Evolve 会从最佳单项出发，按优先级贪心叠加兼容方法，并对每个组合实际测速。完整规则见 [PROVIDER_CONTRACT.md](./PROVIDER_CONTRACT.md)。
+单方法筛选后，Evolve 会从最佳单项出发，按优先级贪心叠加兼容方法，再用 ablation 逐个移除复核，并对每个组合实际测速。完整规则见 [PROVIDER_CONTRACT.md](./PROVIDER_CONTRACT.md)。
 
 ## Provider 契约
 

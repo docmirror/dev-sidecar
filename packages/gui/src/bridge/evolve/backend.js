@@ -496,6 +496,31 @@ function makeCandidate (method, variant) {
   }
 }
 
+function buildComposition (methods, bestByMethod) {
+  const selected = methods
+    .map(id => bestByMethod.get(id))
+    .filter(Boolean)
+    .sort((a, b) => (a.methodPriority || 0) - (b.methodPriority || 0))
+  if (selected.length === 0) {
+    return null
+  }
+  const ops = selected.flatMap(item => item.methodOps || [])
+  return {
+    id: `combo-${methods.join('-')}`,
+    name: `combo: ${methods.join(' + ')}`,
+    kind: 'composition',
+    methods,
+    ops,
+    methodOps: ops,
+    diff: opsToDiff(ops),
+    risk: maxRisk(...selected.map(item => item.risk)),
+    warning: selected.map(item => item.warning).filter(Boolean).join(' '),
+    methodConflicts: [...new Set(selected.flatMap(item => item.methodConflicts || []))],
+    methodPriority: Math.max(...selected.map(item => item.methodPriority || 0)),
+    methodSlot: null,
+    echOn: selected[selected.length - 1] ? selected[selected.length - 1].echOn : false,
+  }
+}
 
 async function runEvolve (options, win) {
   OPT = { ...DEFAULTS, ...options }
@@ -638,25 +663,9 @@ async function runEvolve (options, win) {
           continue
         }
         const nextMethods = [...currentMethods, method.id]
-        const selected = nextMethods
-          .map(id => bestByMethod.get(id))
-          .filter(Boolean)
-          .sort((a, b) => (a.methodPriority || 0) - (b.methodPriority || 0))
-        const ops = selected.flatMap(item => item.methodOps || [])
-        const candidate = {
-          id: `combo-${nextMethods.join('-')}`,
-          name: `combo: ${nextMethods.join(' + ')}`,
-          kind: 'composition',
-          methods: nextMethods,
-          ops,
-          methodOps: ops,
-          diff: opsToDiff(ops),
-          risk: maxRisk(...selected.map(item => item.risk)),
-          warning: selected.map(item => item.warning).filter(Boolean).join(' '),
-          methodConflicts: [...new Set(selected.flatMap(item => item.methodConflicts || []))],
-          methodPriority: Math.max(...selected.map(item => item.methodPriority || 0)),
-          methodSlot: null,
-          echOn: current.echOn,
+        const candidate = buildComposition(nextMethods, bestByMethod)
+        if (!candidate) {
+          continue
         }
         logLine(`  test ${candidate.name}`)
         index++
@@ -666,6 +675,76 @@ async function runEvolve (options, win) {
           current = result
           currentMethods = result.methods
           logLine(`  keep ${result.name}`)
+        }
+      }
+
+      // ablation 局部搜索：逐个去掉已选方法实测，变好就保留，并重新尝试添加。
+      const totalForCompositions = totalAll + allMethods.length * 3
+      let ablationRounds = 0
+      let improved = true
+      while (improved && ablationRounds < 2) {
+        improved = false
+        ablationRounds++
+        const currentList = [...(current.methods || [current.method])]
+        for (const id of currentList) {
+          if (id === 'baseline') {
+            continue
+          }
+          const nextMethods = currentList.filter(item => item !== id)
+          if (nextMethods.length === 0) {
+            continue
+          }
+          const candidate = buildComposition(nextMethods, bestByMethod)
+          if (!candidate) {
+            continue
+          }
+          candidate.id = `ablate-${nextMethods.join('-')}`
+          candidate.name = `ablate: ${nextMethods.join(' + ')}`
+          logLine(`ablation: test without ${id}`)
+          index++
+          const result = await runProxyCandidate(candidate, base, index, totalForCompositions)
+          compositionResults.push(result)
+          if (rank(result, current) < 0) {
+            current = result
+            improved = true
+            logLine(`  keep ${result.name}`)
+            break
+          }
+        }
+        if (!improved) {
+          continue
+        }
+        let readdMethods = [...(current.methods || [current.method])]
+        for (const method of methodsToTry) {
+          if (readdMethods.includes(method.id)) {
+            continue
+          }
+          const best = bestByMethod.get(method.id)
+          if (!best || !best.ok) {
+            continue
+          }
+          const currentDescriptors = readdMethods.map(id => methodById.get(id)).filter(Boolean)
+          if (currentDescriptors.some(existing => isConflicting(existing, method))) {
+            continue
+          }
+          const nextMethods = [...readdMethods, method.id]
+          const candidate = buildComposition(nextMethods, bestByMethod)
+          if (!candidate) {
+            continue
+          }
+          candidate.id = `readd-${nextMethods.join('-')}`
+          candidate.name = `readd: ${nextMethods.join(' + ')}`
+          logLine(`readd: test ${candidate.name}`)
+          index++
+          const result = await runProxyCandidate(candidate, base, index, totalForCompositions)
+          compositionResults.push(result)
+          if (rank(result, current) < 0) {
+            current = result
+            readdMethods = result.methods
+            improved = true
+            logLine(`  keep ${result.name}`)
+            break
+          }
         }
       }
     }
