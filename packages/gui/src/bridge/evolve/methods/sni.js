@@ -7,25 +7,19 @@ export default {
   priority: 30,
   conflicts: ['ech', 'nat64'],
   variants (base, ctx) {
-    const variants = []
-    for (const sni of ['baidu.com', 'g.cn', 'www.baidu.com', '']) {
-      for (const insecure of [false, true]) {
-        const id = `sni-${sni || 'none'}${insecure ? '-insecure' : ''}`
-        const action = { sni }
-        if (insecure) {
-          action.unVerifySsl = true
-        }
-        variants.push({
-          id,
-          name: id,
-          ops: [
-            { type: 'setEchDomains', domains: [...ctx.echWithout] },
-            { type: 'setIntercept', host: ctx.hostKey, path: '.*', action },
-          ],
-          warning: `会关闭该域名的 ECH，并把默认 SNI 覆盖为 ${sni || '关闭 SNI'}；其它路径需要复核。`,
-        })
+    // 只生成坚持证书校验的变体：SNI 改写只影响路由和握手时的服务端选证，
+    // 校验对象应当始终是真实域名（verifyHost），不需要放弃证书校验。
+    return ['baidu.com', 'g.cn', 'www.baidu.com', ''].map((sni) => {
+      const id = `sni-${sni || 'none'}`
+      return {
+        id,
+        name: id,
+        ops: [
+          { type: 'setEchDomains', domains: [...ctx.echWithout] },
+          { type: 'setIntercept', host: ctx.hostKey, path: '.*', action: { sni, verifyHost: ctx.domain } },
+        ],
+        warning: `会关闭该域名的 ECH，并把默认 SNI 覆盖为 ${sni || '关闭 SNI'}（证书仍按 ${ctx.domain} 校验）；其它路径需要复核。`,
       }
-    }
-    return variants
+    })
   },
 }

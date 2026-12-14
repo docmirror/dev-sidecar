@@ -316,8 +316,29 @@ async function curlMeasure (url, proxyPort, timeoutSec) {
     total: Number.isFinite(total) ? total : Infinity,
     size,
     finalUrl,
+    errorKind: error ? classifyCurlError(stderr, code) : null,
     error: error ? String(stderr || error.message).trim().slice(-300) : null,
   }
+}
+
+function classifyCurlError (stderr, code) {
+  const text = String(stderr || '').toLowerCase()
+  if (!text) {
+    return code >= 200 && code < 400 ? null : 'other'
+  }
+  if (text.includes('could not resolve') || text.includes('name or service not known') || text.includes('getaddrinfo')) {
+    return 'dns'
+  }
+  if (text.includes('handshake') || text.includes('wrong version') || text.includes('unsupported protocol') || text.includes('ssl') || text.includes('tls') || text.includes('certificate')) {
+    return 'tls'
+  }
+  if (text.includes('timed out')) {
+    return 'timeout'
+  }
+  if (text.includes('connection refused') || text.includes('failed to connect') || text.includes('connection reset') || text.includes('empty reply')) {
+    return 'connect'
+  }
+  return 'other'
 }
 
 function summarize (samples) {
@@ -331,6 +352,7 @@ function summarize (samples) {
     total: median(good.map(s => s.total)),
     size: good.length ? median(good.map(s => s.size)) : 0,
     good: good.length,
+    errorKind: good.length ? null : (samples[0] ? samples[0].errorKind || null : null),
     samples,
   }
 }
@@ -452,7 +474,7 @@ async function measureWithProxy (candidate, base, count, interval) {
     if (!started.ok) {
       return { error: started.error || '代理启动失败' }
     }
-    const warm = await curlMeasure(OPT.url, cfg.port, Math.min(8, OPT.timeout))
+    const warm = await curlMeasure(OPT.url, cfg.port, OPT.timeout)
     if (!warm.ok) {
       // 预热就失败，后面几次采样只会重复等超时
       return { samples: [warm], echNegotiated: 'unknown', finalUrl: warm.finalUrl }
@@ -489,7 +511,7 @@ async function measureWithProxy (candidate, base, count, interval) {
 }
 
 async function measureDirect (count, interval) {
-  const warm = await curlMeasure(OPT.url, null, Math.min(8, OPT.timeout))
+  const warm = await curlMeasure(OPT.url, null, OPT.timeout)
   if (!warm.ok) {
     return { samples: [warm], finalUrl: warm.finalUrl }
   }
@@ -647,6 +669,7 @@ function makeCandidate (method, variant) {
     methodSlot: method.slot || null,
     methods: [method.id],
     methodOps: ops,
+    tightensSecurity: !!variant.tightensSecurity,
   }
 }
 
@@ -732,6 +755,10 @@ async function runEvolve (options, win) {
     const transportMethods = allMethods.filter(method => method.phase === 'transport')
     const transportRaw = []
     for (const method of transportMethods) {
+      // TLS 1.2 只在 baseline 出现版本协商错误时才需要，生成候选前不知道，先跳过
+      if (method.id === 'tls') {
+        continue
+      }
       const variants = await method.variants(base, ctx)
       for (const variant of variants) {
         transportRaw.push(makeCandidate(method, variant))
@@ -770,6 +797,32 @@ async function runEvolve (options, win) {
     let completed = 0
     let stoppedEarly = false
     const totalPlanned = runnable.length
+
+    // baseline 先单独测：慢站点的真实延迟决定后续候选的超时预算，
+    // 固定 10 秒会在 TTFB 3 秒以上的站点上把正常候选判成失败。
+    const baselineCandidate = runnable.find(candidate => candidate.method === 'baseline')
+    if (baselineCandidate) {
+      runnable.splice(runnable.indexOf(baselineCandidate), 1)
+      index++
+      // baseline 先用宽松预算测，避免慢站点一开始就被 10 秒判死
+      const previousTimeout = OPT.timeout
+      OPT.timeout = Math.max(OPT.timeout, 20)
+      const baselineRun = await runProxyCandidate(baselineCandidate, base, index, totalPlanned)
+      OPT.timeout = previousTimeout
+      results.push(baselineRun)
+      completed++
+      if (baselineRun.ok) {
+        successes++
+      }
+      if (baselineRun.ok && Number.isFinite(baselineRun.ttfb)) {
+        const needed = Math.ceil((baselineRun.ttfb * 4) / 1000) + 2
+        if (needed > OPT.timeout) {
+          OPT.timeout = Math.min(30, needed)
+          logLine(`baseline ${Math.round(baselineRun.ttfb)}ms，后续超时预算提升到 ${OPT.timeout}s`)
+        }
+      }
+    }
+
     const queue = [...runnable]
     const worker = async () => {
       while (queue.length > 0 && !stoppedEarly) {
@@ -806,6 +859,28 @@ async function runEvolve (options, win) {
     )
 
     // 内容一致性：与当前配置返回不同页面的候选（阻断页、错误页、别的站点）不参与评比
+    const baselineAny = results.find(item => item.method === 'baseline')
+    // 只有 baseline 在 TLS 版本协商上失败时才尝试 1.2 回退；
+    // 1.3 正常工作时放宽版本限制没有意义，只会扩大攻击面。
+    const tlsMethod = allMethods.find(method => method.id === 'tls')
+    if (tlsMethod && baselineAny && !baselineAny.ok && baselineAny.errorKind === 'tls') {
+      logLine('baseline 在 TLS 版本协商上失败，追加测试 TLS 1.2 回退')
+      const tlsVariants = await tlsMethod.variants(base, ctx)
+      for (const variant of tlsVariants) {
+        const candidate = makeCandidate(tlsMethod, variant)
+        index++
+        try {
+          const result = await runProxyCandidate(candidate, base, index, totalPlanned + tlsVariants.length)
+          results.push(result)
+        } catch (e) {
+          if (STATE.cancelled) {
+            throw e
+          }
+          logLine(`  ${candidate.name} ERROR ${e.message}`)
+          results.push({ ...candidate, ok: false, error: e.message })
+        }
+      }
+    }
     const baselineResult = results.find(item => item.method === 'baseline' && item.ok)
     markContentMismatch(results, baselineResult)
 
@@ -1084,9 +1159,14 @@ async function runEvolve (options, win) {
     if (!best) {
       throw new Error('没有候选成功')
     }
-    // 和当前配置的差距落在噪声内时不改配置：收益不成立，改动只增加风险
+    // 和当前配置的差距落在噪声内时不改配置：收益不成立，改动只增加风险。
+    // 例外是「收紧证书校验」的候选：性能相同也应该采纳，因为它去掉了不安全的豁免。
     const baseline = all.find(item => item.method === 'baseline' && isEligible(item))
-    const winner = baseline && best !== baseline && isWithinNoise(best, baseline) ? baseline : best
+    let winner = best
+    if (baseline && !isClearlyBetter(best, baseline)) {
+      const securityUpgrade = rankedAll.find(item => isEligible(item) && item.tightensSecurity && isWithinNoise(item, baseline))
+      winner = securityUpgrade || baseline
+    }
     const safe = rankedAll.filter(item => item.ok && !item.bypass && !item.destructive && !item.modifies)
     const bestSafe = safe[0]
 

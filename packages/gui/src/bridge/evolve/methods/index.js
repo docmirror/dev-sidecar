@@ -9,6 +9,7 @@ import presetIp from './presetIp.js'
 import proxy from './proxy.js'
 import sni from './sni.js'
 import tls from './tls.js'
+import verify from './verify.js'
 
 export const methods = [
   baseline,
@@ -22,6 +23,7 @@ export const methods = [
   proxy,
   cloudflare,
   presetIp,
+  verify,
 ]
 
 export const builtinProvider = {
