@@ -77,6 +77,21 @@ Evolve 通过 provider 发现优化手段。内置方法是一个 provider；插
 | tls | setting.tls |  | 10 |
 | baseline | baseline |  | 0 |
 
+## 组合求解器
+
+Evolve 的搜索分两步：
+
+1. **单方法筛选**：每个 method 的所有 variants 都实际测试，按成功率、样本数和 TTFB 选出每个方法的最佳结果。
+2. **贪心组合**：从最佳单项出发，按 `priority` 从高到低逐个尝试叠加兼容方法。每次叠加都实际启动代理测试，只有排名变好才保留；冲突的方法直接跳过。
+
+组合规则：
+
+- 组合前检查 `conflicts` 和 `slot`，不兼容就不测。
+- 组合的 ops 按方法 `priority` 从低到高应用，高优先级最后覆盖。
+- 组合的 `risk` 取各方法最大值，warning 合并。
+- 输出 JSON 的 `_evolve.methods` 列出最终配置由哪些方法组成。
+- 这是贪心局部最优，不是全量组合搜索。每个组合都有实测依据，避免指数级启动代理。
+
 ## Action 词汇（v1）
 
 方法只能使用当前 Evolve 的 action 类型；新 action 需要 Evolve 引擎支持。

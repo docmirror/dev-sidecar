@@ -491,6 +491,8 @@ function makeCandidate (method, variant) {
     methodConflicts: Array.isArray(method.conflicts) ? method.conflicts : [],
     methodPriority: Number(method.priority) || 0,
     methodSlot: method.slot || null,
+    methods: [method.id],
+    methodOps: ops,
   }
 }
 
@@ -584,6 +586,7 @@ async function runEvolve (options, win) {
         methodConflicts: [...new Set([...(bestTransport.methodConflicts || []), ...(baseCandidate.methodConflicts || [])])],
         methodPriority: Math.max(bestTransport.methodPriority || 0, baseCandidate.methodPriority || 0),
         methodSlot: null,
+        methods: [...(bestTransport.methods || [bestTransport.method]), method.id],
       }
       candidate.bypass = candidate.risk === 'bypass'
       candidate.destructive = candidate.risk === 'destructive'
@@ -600,6 +603,74 @@ async function runEvolve (options, win) {
     }
 
     const all = [...results, ...overlayResults]
+
+    // 组合求解：以单方法测量结果为依据，从最佳单项出发，
+    // 按优先级和互斥关系逐个叠加兼容方法，并实测每个组合。
+    const bestByMethod = new Map()
+    for (const result of all) {
+      if (!result.ok || result.kind === 'composition') {
+        continue
+      }
+      const previous = bestByMethod.get(result.method)
+      if (!previous || rank(result, previous) < 0) {
+        bestByMethod.set(result.method, result)
+      }
+    }
+    const methodById = new Map(allMethods.map(method => [method.id, method]))
+    const compositionResults = []
+    const start = [...all].sort(rank)[0]
+    if (start && start.ok && !start.bypass && start.kind !== 'composition') {
+      let current = start
+      let currentMethods = [...(current.methods || [current.method])]
+      const methodsToTry = sortByPriority(allMethods.filter(method => method.id !== 'baseline'))
+      logLine(`composition: start ${current.name}`)
+      for (const method of methodsToTry) {
+        if (currentMethods.includes(method.id)) {
+          continue
+        }
+        const best = bestByMethod.get(method.id)
+        if (!best || !best.ok) {
+          continue
+        }
+        const currentDescriptors = currentMethods.map(id => methodById.get(id)).filter(Boolean)
+        if (currentDescriptors.some(existing => isConflicting(existing, method))) {
+          logLine(`  skip ${method.id}: 与当前组合互斥`)
+          continue
+        }
+        const nextMethods = [...currentMethods, method.id]
+        const selected = nextMethods
+          .map(id => bestByMethod.get(id))
+          .filter(Boolean)
+          .sort((a, b) => (a.methodPriority || 0) - (b.methodPriority || 0))
+        const ops = selected.flatMap(item => item.methodOps || [])
+        const candidate = {
+          id: `combo-${nextMethods.join('-')}`,
+          name: `combo: ${nextMethods.join(' + ')}`,
+          kind: 'composition',
+          methods: nextMethods,
+          ops,
+          methodOps: ops,
+          diff: opsToDiff(ops),
+          risk: maxRisk(...selected.map(item => item.risk)),
+          warning: selected.map(item => item.warning).filter(Boolean).join(' '),
+          methodConflicts: [...new Set(selected.flatMap(item => item.methodConflicts || []))],
+          methodPriority: Math.max(...selected.map(item => item.methodPriority || 0)),
+          methodSlot: null,
+          echOn: current.echOn,
+        }
+        logLine(`  test ${candidate.name}`)
+        index++
+        const result = await runProxyCandidate(candidate, base, index, totalAll + methodsToTry.length)
+        compositionResults.push(result)
+        if (rank(result, current) < 0) {
+          current = result
+          currentMethods = result.methods
+          logLine(`  keep ${result.name}`)
+        }
+      }
+    }
+    all.push(...compositionResults)
+
     if (OPT.soak > 0) {
       const targets = [...all].filter(item => item.ok).sort(rank).slice(0, 3)
       if (targets.length > 0) {
@@ -659,6 +730,7 @@ async function runEvolve (options, win) {
         ttfbMs: Math.round(winner.ttfb),
         samples: { total: winner.samples.length, success: winner.good },
         risk: winner.risk,
+        methods: winner.methods || [winner.method],
         warnings,
         saferAlternative: bestSafe && bestSafe !== winner
           ? {
@@ -684,6 +756,7 @@ async function runEvolve (options, win) {
         priority: method.priority,
         slot: method.slot,
       })),
+      bestMethods: winner.methods || [winner.method],
       best: winner.name,
       warnings,
       safer: bestSafe ? { name: bestSafe.name, ttfbMs: Math.round(bestSafe.ttfb) } : null,
