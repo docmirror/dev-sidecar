@@ -67,6 +67,16 @@ export function applyOps (cfg, ops) {
         cfg.whiteList[op.host] = op.value
         break
       }
+      case 'setTlsVersion': {
+        cfg.setting.tlsVersionMapping = cfg.setting.tlsVersionMapping || {}
+        cfg.setting.tlsVersionMapping[op.key] = op.version
+        break
+      }
+      case 'setTransportRace': {
+        cfg.setting = cfg.setting || {}
+        cfg.setting.transportRace = { ...op.patch }
+        break
+      }
       case 'setSetting': {
         cfg.setting[op.key] = op.value
         break
@@ -124,6 +134,10 @@ function opToDiff (op) {
       return { whiteList: { [op.host]: op.value } }
     case 'setSetting':
       return { setting: { [op.key]: op.value } }
+    case 'setTransportRace':
+      return { setting: { transportRace: { ...op.patch } } }
+    case 'setTlsVersion':
+      return { setting: { tlsVersionMapping: { [op.key]: op.version } } }
     case 'setProxyRule':
       return { intercepts: { [op.host]: { [op.path]: op.patch } } }
     case 'addNat64':

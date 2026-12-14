@@ -7,6 +7,7 @@ import family from './family.js'
 import nat64 from './nat64.js'
 import presetIp from './presetIp.js'
 import proxy from './proxy.js'
+import race from './race.js'
 import sni from './sni.js'
 import tls from './tls.js'
 import verify from './verify.js'
@@ -21,6 +22,7 @@ export const methods = [
   family,
   nat64,
   proxy,
+  race,
   cloudflare,
   presetIp,
   verify,

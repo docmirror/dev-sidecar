@@ -163,15 +163,18 @@ Evolve 的搜索分四步，每个阶段都由实测数据支撑：
 - `verify` 候选只针对当前 URL 命中的那条规则，同域名下其它路径的豁免不会被一并检查。
 - 目标不可达时无法判断证书豁免是否必要，会保持原样。
 
-## 计划中的方法：transportRace
+## 传输策略竞速（race）
 
-线路竞速（直连 / 伪装 SNI / ECH 同时试，先握手成功者胜出）属于运行时行为，不是静态配置，因此不在当前方法表里。
+线路竞速属于运行时行为，不是静态配置：方法只写 `server.setting.transportRace`，由内核在 Agent 层并发尝试策略。
 
-内核侧先实现并默认关闭（`server.setting.transportRace`，见 ds-core-go 的 `feat/transport-race`），Evolve 侧的接入条件是：
+- 桌面内核（ds-core `af87907` 起）只竞速 `direct` + `sni`；ECH 域名仍走现有「ECH 优先，失败回退」路径，`ech` 策略名会被接受但不参与竞速。
+- 移动端 Go 内核（`e7d740e` 起）竞速 `direct` / `sni` / `ech` 三者；两边配置形状一致。
+- 默认关闭；旧内核会忽略该字段，候选测出来是空转。因此方法只在包含新内核的版本里提供。
+- 评估时对比固定策略与竞速两组结果（Evolve 会同时测 baseline 和 race 候选）。
 
-- 桌面内核也支持该字段后，新增一个 `race` 方法，ops 只写 `setting.transportRace`；
-- 方法声明 `requiresKernel: 'transportRace'`，内核不支持时列表里不出现，避免测出一个空转候选；
-- 竞速的收益无法用单次候选测量（同一候选内部就在竞速），评估时应对比「固定策略」和「竞速」两组结果。
+| 方法 | slot | conflicts | priority |
+| --- | --- | --- | --- |
+| race | setting.transportRace |  | 85 |
 
 ## Action 词汇（v1）
 
