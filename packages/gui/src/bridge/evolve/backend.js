@@ -532,6 +532,8 @@ async function runEvolve (options, win) {
   WIN = win
   STATE = { cancelled: false, children: new Set() }
   ROWS = []
+  const startedAt = Date.now()
+  const stages = []
 
   try {
     const base = loadBase()
@@ -546,6 +548,24 @@ async function runEvolve (options, win) {
     }
     logLine(`providers: ${collected.providers.map(item => `${item.id}(${item.count})`).join(', ')}`)
     const allMethods = collected.methods
+
+    const snapshot = (stage, list) => {
+      const best = [...list].filter(item => item.ok).sort(rank)[0]
+      if (!best) {
+        return
+      }
+      const entry = {
+        stage,
+        elapsedMs: Date.now() - startedAt,
+        best: best.name,
+        methods: best.methods || [best.method],
+        ttfbMs: Number.isFinite(best.ttfb) ? Math.round(best.ttfb) : null,
+        success: best.samples ? `${best.good}/${best.samples.length}` : null,
+      }
+      stages.push(entry)
+      logLine(`stage ${stage}: ${entry.best} (${entry.methods.join(' + ')}) ttfb ${entry.ttfbMs}ms ${entry.success || ''}`)
+    }
+
     const transportMethods = allMethods.filter(method => method.phase === 'transport')
     const transport = []
     for (const method of transportMethods) {
@@ -575,6 +595,8 @@ async function runEvolve (options, win) {
         results.push({ ...candidate, ok: false, error: e.message })
       }
     }
+
+    snapshot('transport', results)
 
     const ranked = [...results].sort(rank)
     const bestTransport = ranked.find(item => item.ok && item.kind === 'transport' && !item.bypass)
@@ -628,6 +650,7 @@ async function runEvolve (options, win) {
     }
 
     const all = [...results, ...overlayResults]
+    snapshot('overlay', all)
 
     // 组合求解：以单方法测量结果为依据，从最佳单项出发，
     // 按优先级和互斥关系逐个叠加兼容方法，并实测每个组合。
@@ -677,6 +700,7 @@ async function runEvolve (options, win) {
           logLine(`  keep ${result.name}`)
         }
       }
+      snapshot('greedy', [...all, ...compositionResults])
 
       // ablation 局部搜索：逐个去掉已选方法实测，变好就保留，并重新尝试添加。
       const totalForCompositions = totalAll + allMethods.length * 3
@@ -748,6 +772,7 @@ async function runEvolve (options, win) {
         }
       }
     }
+    snapshot('ablation', [...all, ...compositionResults])
     all.push(...compositionResults)
 
     if (OPT.soak > 0) {
@@ -766,6 +791,8 @@ async function runEvolve (options, win) {
         }
       }
     }
+
+    snapshot('soak', all)
 
     const rankedAll = [...all].sort(rank)
     const winner = rankedAll.find(item => item.ok)
@@ -810,6 +837,7 @@ async function runEvolve (options, win) {
         samples: { total: winner.samples.length, success: winner.good },
         risk: winner.risk,
         methods: winner.methods || [winner.method],
+        stages,
         warnings,
         saferAlternative: bestSafe && bestSafe !== winner
           ? {
@@ -837,6 +865,7 @@ async function runEvolve (options, win) {
       })),
       bestMethods: winner.methods || [winner.method],
       best: winner.name,
+      stages,
       warnings,
       safer: bestSafe ? { name: bestSafe.name, ttfbMs: Math.round(bestSafe.ttfb) } : null,
     }
