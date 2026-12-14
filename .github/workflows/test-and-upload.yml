@@ -139,6 +139,15 @@ jobs:
         run: |
           echo "CL=/std:c++17" >> $env:GITHUB_ENV
 
+      - name: "Smoke test macOS network cost probe (darwin)"
+        if: ${{ matrix.os == 'macos' }}
+        shell: bash
+        run: |
+          echo "smoke: osascript -l JavaScript packages/gui/extra/mac/net-cost.jxa.js"
+          probe=$(osascript -l JavaScript packages/gui/extra/mac/net-cost.jxa.js 2>&1 || true)
+          echo "probe output: $probe"
+          echo "（探针失败不阻断构建，日志里看输出即可）"
+
       - name: "'pnpm install' Because we need to install optional dependencies"
         shell: bash
         run: |
