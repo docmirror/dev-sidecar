@@ -6,12 +6,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 
 export const EXPECTED_SHA256 = {
-  'win32-x64': 'df715595f44fee51a7dfff851b60dfae0bc510c3f3155bbeb0dbc100f9e6fcdc',
-  // 其余平台需分别在对应系统上构建后补充：
-  // 'darwin-x64': '',
-  // 'darwin-arm64': '',
-  // 'linux-x64': '',
-  // 'linux-arm64': '',
+  // 对应 ds-evolve 仓库 GitHub Actions 构建的操作系统产物（每次发布新版本需同步更新）：
+  // Windows X64 / Linux X64 / macOS ARM64
+  'win32-x64': '3ec436ccc0b0c86212e2c8f3ced93d5c87cb05c8b4ca50a2cc49032fea6821b0',
+  'linux-x64': '2424993196fc337c70e17dcc0ef4300fe1c771690dc38dcb3888bc41ed381dbd',
+  'darwin-arm64': 'd80004383640703f2c760e20ee7244d503cb58494403691100cd9fc11ed6f15c',
 }
 
 export function verifyBinary (binPath, platform = process.platform, arch = process.arch) {
