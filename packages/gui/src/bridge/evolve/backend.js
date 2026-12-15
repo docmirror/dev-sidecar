@@ -70,8 +70,97 @@ export default {
       send(win, 'error', message)
     }
 
+    const runLicenseCommand = (args, action) => {
+      const bin = findBinary()
+      if (!bin) {
+        send(win, 'license', {
+          ok: false,
+          licensed: false,
+          message: `未找到 ds-evolve 可执行文件（${EXE_NAME}）：请将它与 SHA256 校验文件放到 resources/evolve/，或设置环境变量 DS_EVOLVE_BIN`,
+        })
+        return
+      }
+      const verified = verifyBinary(bin)
+      if (!verified.ok) {
+        send(win, 'license', { ok: false, licensed: false, message: verified.error })
+        return
+      }
+      let stdout = ''
+      let stderr = ''
+      let done = false
+      let timer = null
+      const settle = (value) => {
+        if (done) {
+          return
+        }
+        done = true
+        if (timer) {
+          clearTimeout(timer)
+        }
+        send(win, 'license', { action, ...value })
+      }
+      const childProc = spawn(bin, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+      timer = setTimeout(() => {
+        try {
+          childProc.kill()
+        } catch {}
+        settle({ ok: false, licensed: false, message: '检查订阅超时，请检查网络后重试' })
+      }, 45000)
+      childProc.stdout.setEncoding('utf8')
+      childProc.stdout.on('data', (chunk) => { stdout += chunk })
+      childProc.stderr.setEncoding('utf8')
+      childProc.stderr.on('data', (chunk) => { stderr += chunk })
+      childProc.on('error', (e) => {
+        settle({ ok: false, licensed: false, message: `运行 ds-evolve 失败: ${e.message}` })
+      })
+      childProc.on('exit', (code) => {
+        let parsed = null
+        const text = stdout.trim()
+        if (text) {
+          try {
+            parsed = JSON.parse(text)
+          } catch {
+            const lines = text.split(/\r?\n/).filter(Boolean)
+            for (let i = lines.length - 1; i >= 0; i--) {
+              try {
+                parsed = JSON.parse(lines[i])
+                break
+              } catch {}
+            }
+          }
+        }
+        if (parsed && typeof parsed === 'object') {
+          settle(parsed)
+          return
+        }
+        const detail = stderr.trim() || text
+        settle({
+          ok: false,
+          licensed: false,
+          message: detail || `ds-evolve 退出码 ${code}`,
+        })
+      })
+    }
+
     ipc.on('evolve', (event, arg) => {
       if (!arg || !arg.key) {
+        return
+      }
+      if (arg.key === 'license-status' || arg.key === 'activate') {
+        const action = arg.key === 'activate' ? 'activate' : 'status'
+        if (action === 'activate') {
+          const code = String(arg.code || '').trim()
+          if (!code) {
+            send(win, 'license', { ok: false, licensed: false, action, message: '请输入卡密' })
+            return
+          }
+          runLicenseCommand(['--activate', code, '--json'], action)
+        } else {
+          runLicenseCommand(['--license-status', '--json'], action)
+        }
         return
       }
       if (arg.key === 'cancel') {

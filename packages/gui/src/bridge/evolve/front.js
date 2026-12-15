@@ -6,6 +6,12 @@ function install (_app, api) {
     cancel () {
       api.ipc.send('evolve', { key: 'cancel' })
     },
+    licenseStatus () {
+      api.ipc.send('evolve', { key: 'license-status' })
+    },
+    activate (code) {
+      api.ipc.send('evolve', { key: 'activate', code })
+    },
   }
 }
 

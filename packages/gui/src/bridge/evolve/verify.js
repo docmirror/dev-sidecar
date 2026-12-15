@@ -6,13 +6,13 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 
 export const EXPECTED_SHA256 = {
-  // 对应 ds-evolve 仓库 GitHub Actions 可重复构建（提交 6714634，run 49499243770 / 49499785138 哈希一致）的产物：
+  // 对应 ds-evolve 仓库 GitHub Actions 可重复构建（提交 b150418，run 49506982609，含订阅许可证校验）的产物：
   // Windows X64 / Linux X64 / Linux ARM64 / macOS ARM64 / macOS X64
-  'win32-x64': 'ab2325499d3414e4ca0dd36991cb4d96245aa29ed6e3d05c6f56e29afa7fb3ca',
-  'linux-x64': 'ac6d1c5b397442e7fd85acef9b8909db510776e7f32c9d2f123c3330759e3709',
-  'linux-arm64': '9f322063b0c5a9e07c02e345ab2a32a1a7ed8737c5f2e4179654ded6b898fa50',
-  'darwin-arm64': '744249fc8ffcff2437803e111544781daf465b7837586828e1b6198388fc24d2',
-  'darwin-x64': 'c205cb2e5c620114013319fa5112713303f3f9f1d210976626b4ba2f759ef497',
+  'win32-x64': 'b7ea5d9dad1a668da1e0335ebd484ef4e133765dfcc5620d68167085c7ddf12b',
+  'linux-x64': '318e68694947391ca9fb3461292376b89571d5a0c9e36a06c7da712d25bbe1ee',
+  'linux-arm64': 'a6567047cb615964157f078c6fe2a6e414e23f060149add39c1a395cf984d5e4',
+  'darwin-arm64': 'c74b5a4c39378887f4521cd34eda4015522d784a8cab1801ded996e3063f2d49',
+  'darwin-x64': 'c56565f041e4204ec7682ce47279686b4435fe9bd9f3e053d230f95bb75a731d',
 }
 
 export function verifyBinary (binPath, platform = process.platform, arch = process.arch) {

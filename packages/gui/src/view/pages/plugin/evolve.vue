@@ -1,6 +1,36 @@
 <template>
   <div class="evolve-page">
     <a-card title="Evolve 域名优化" :bordered="false">
+      <div class="evolve-license">
+        <div class="evolve-license-row">
+          <span v-if="!licenseChecked" class="evolve-license-tip">正在检查订阅状态...</span>
+          <template v-else-if="license && license.licensed">
+            <a-tag color="green">已订阅</a-tag>
+            <span>到期时间：{{ formatDate(license.expiresAt) }}（剩余约 {{ license.remainingDays }} 天）</span>
+          </template>
+          <template v-else>
+            <a-tag color="orange">未激活</a-tag>
+            <span class="evolve-license-tip">{{ (license && license.message) || '请使用卡密激活订阅' }}</span>
+          </template>
+          <a-button size="small" :loading="licenseBusy" @click="refreshLicense">刷新状态</a-button>
+        </div>
+        <a-form layout="inline" class="evolve-activate-form" @submit.prevent>
+          <a-form-item label="卡密">
+            <a-input-password
+              v-model:value="cardCode"
+              placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+              style="width: 280px"
+              @press-enter="activateLicense"
+            />
+          </a-form-item>
+          <a-form-item>
+            <a-button type="primary" :loading="licenseBusy" @click="activateLicense">
+              {{ license && license.licensed ? '续费' : '激活' }}
+            </a-button>
+          </a-form-item>
+          <span class="evolve-license-tip">还没有卡密？请先前往购买页面购买后获取卡密。</span>
+        </a-form>
+      </div>
       <p class="evolve-tip">
         对目标域名测试 dev-sidecar 的 SNI、ECH、DNS、预设 IP、proxy 规则等方法，输出最佳 server 配置。
         默认 3 次采样，并对前 3 名追加 5 次稳定性复核。
@@ -80,6 +110,11 @@ export default {
       result: null,
       error: null,
       evolveHandler: null,
+      license: null,
+      licenseChecked: false,
+      licenseBusy: false,
+      licenseAction: '',
+      cardCode: '',
       columns: [
         { title: '候选', dataIndex: 'name', key: 'name', width: 260 },
         {
@@ -126,6 +161,7 @@ export default {
   mounted () {
     this.evolveHandler = (event, message) => this.handleEvolve(message)
     this.$api.ipc.on('evolve', this.evolveHandler)
+    this.refreshLicense()
   },
   beforeUnmount () {
     if (this.evolveHandler) {
@@ -134,8 +170,57 @@ export default {
     }
   },
   methods: {
+    formatDate (iso) {
+      if (!iso) {
+        return '-'
+      }
+      const d = new Date(iso)
+      if (Number.isNaN(d.getTime())) {
+        return iso
+      }
+      const pad = (n) => String(n).padStart(2, '0')
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    },
+    refreshLicense () {
+      if (this.licenseBusy) {
+        return
+      }
+      this.licenseBusy = true
+      this.licenseAction = 'status'
+      this.$api.evolve.licenseStatus()
+    },
+    activateLicense () {
+      if (this.licenseBusy) {
+        return
+      }
+      const code = String(this.cardCode || '').trim()
+      if (!code) {
+        this.$message.warning('请输入卡密')
+        return
+      }
+      this.licenseBusy = true
+      this.licenseAction = 'activate'
+      this.$api.evolve.activate(code)
+    },
+    handleLicense (message) {
+      this.licenseBusy = false
+      this.licenseChecked = true
+      this.license = message
+      if (this.licenseAction === 'activate') {
+        if (message.ok && message.licensed) {
+          this.cardCode = ''
+          this.$message.success(message.renewed ? '续费成功' : '激活成功')
+        } else {
+          this.$message.error(message.message || '激活失败')
+        }
+      }
+    },
     start () {
       if (this.running) {
+        return
+      }
+      if (!this.license || !this.license.licensed) {
+        this.$message.warning('请先激活或续费订阅')
         return
       }
       const domain = String(this.domain || '').trim()
@@ -163,6 +248,10 @@ export default {
       }
       if (message.key === 'log') {
         this.logs.push(message.value)
+        return
+      }
+      if (message.key === 'license') {
+        this.handleLicense(message.value)
         return
       }
       if (message.key === 'done') {
@@ -194,6 +283,28 @@ export default {
 </script>
 
 <style scoped>
+.evolve-license {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.evolve-license-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.evolve-license-row .ant-btn {
+  margin-left: auto;
+}
+.evolve-license-tip {
+  color: rgba(127, 127, 127, 0.95);
+}
+.evolve-activate-form {
+  row-gap: 8px;
+}
 .evolve-tip {
   margin-bottom: 16px;
   color: rgba(127, 127, 127, 0.95);
