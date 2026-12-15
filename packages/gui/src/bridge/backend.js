@@ -15,7 +15,7 @@ const modules = {
   update, // 自动更新
   autoStart,
   diagnostics, // 网页诊断
-  evolve, // 域名优化
+  evolve, // 域名优化（独立可执行文件桥接）
   feedback, // 反馈：打包日志并打开 issue
 }
 export default {
