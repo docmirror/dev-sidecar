@@ -231,7 +231,8 @@ jobs:
           node packages/gui/scripts/download-evolve.mjs \
             --tag "$DS_EVOLVE_RELEASE_TAG" \
             --platforms "$DS_EVOLVE_PLATFORMS" \
-            --out packages/gui/evolve
+            --out packages/gui/evolve \
+            --inject
 
       - name: "Skip ds-evolve download (no token for fork PR)"
         if: ${{ env.DS_EVOLVE_TOKEN == '' }}

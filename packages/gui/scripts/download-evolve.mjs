@@ -3,12 +3,13 @@
 // packages/gui/evolve/<platform>-<arch>/，供 electron-builder 的 afterPack 打进安装包。
 //
 // 用法：
-//   DS_EVOLVE_TOKEN=... node packages/gui/scripts/download-evolve.mjs --tag v0.1.0 --platforms win32,linux,darwin
+//   DS_EVOLVE_TOKEN=... node packages/gui/scripts/download-evolve.mjs --tag v0.1.0 --platforms win32,linux,darwin --inject
 // 选项：
 //   --tag <tag>            release tag，默认 env DS_EVOLVE_RELEASE_TAG 或 v0.1.0
 //   --repo <owner/repo>    默认 Blue-Frontier/ds-evolve
 //   --platforms <list>     可选 win32,linux,darwin（逗号分隔），不填则下载全部
 //   --out <dir>            输出目录，默认 packages/gui/evolve
+//   --inject               CI 构建时用 Release 的 SHA256SUMS.txt 更新 verify.js 的 EXPECTED_SHA256（只改工作区，不提交）
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -38,6 +39,8 @@ const platformsArg = argValue('--platforms', '')
 const platforms = platformsArg
   ? new Set(platformsArg.split(',').map(s => s.trim()).filter(Boolean))
   : null
+const injectHashes = process.argv.includes('--inject')
+const verifyFile = path.join(guiDir, 'src', 'bridge', 'evolve', 'verify.js')
 
 const token = (process.env.DS_EVOLVE_TOKEN || process.env.GITHUB_TOKEN || '').trim()
 if (!token) {
@@ -67,7 +70,7 @@ async function apiGet (url, accept = 'application/vnd.github+json') {
   return res
 }
 
-async function downloadAsset (assetUrl, dest) {
+async function downloadBuffer (assetUrl) {
   // 先带 token 请求 API 的 asset URL；GitHub 会 302 到签名存储地址，签名地址不带 Authorization
   let res = await fetch(assetUrl, {
     redirect: 'manual',
@@ -86,10 +89,44 @@ async function downloadAsset (assetUrl, dest) {
   if (!res.ok) {
     throw new Error(`下载失败 HTTP ${res.status}`)
   }
-  const buf = Buffer.from(await res.arrayBuffer())
+  return Buffer.from(await res.arrayBuffer())
+}
+
+async function downloadAsset (assetUrl, dest) {
+  const buf = await downloadBuffer(assetUrl)
   const tmp = `${dest}.part`
   fs.writeFileSync(tmp, buf)
   fs.renameSync(tmp, dest)
+}
+
+function parseChecksums (text) {
+  const map = {}
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i)
+    if (m) {
+      map[m[2].trim()] = m[1].toLowerCase()
+    }
+  }
+  return map
+}
+
+function injectHashesIntoVerifyFile (hashes) {
+  const content = fs.readFileSync(verifyFile, 'utf8')
+  const lines = ['export const EXPECTED_SHA256 = {']
+  for (const item of ASSETS) {
+    if (!hashes[item.key]) {
+      throw new Error(`缺少 ${item.key} 的哈希，无法注入 verify.js`)
+    }
+    lines.push(`  '${item.key}': '${hashes[item.key]}',`)
+  }
+  lines.push('}')
+  const block = lines.join('\n')
+  const re = /export const EXPECTED_SHA256 = \{[\s\S]*?\n\}/
+  if (!re.test(content)) {
+    throw new Error('verify.js 中找不到 EXPECTED_SHA256 定义')
+  }
+  fs.writeFileSync(verifyFile, content.replace(re, block).replace(/\s*$/, '\n'))
+  console.log(`已注入 EXPECTED_SHA256 -> ${path.relative(process.cwd(), verifyFile)}（${Object.keys(hashes).length} 个平台）`)
 }
 
 const selected = ASSETS.filter(it => !platforms || platforms.has(it.platform))
@@ -112,15 +149,33 @@ try {
 const assetByName = new Map((release.assets || []).map(a => [a.name, a]))
 fs.mkdirSync(outDir, { recursive: true })
 
-for (const item of selected) {
-  const expected = EXPECTED_SHA256[item.key]
-  if (!expected) {
-    console.error(`verify.js 中没有 ${item.key} 的受信任哈希，拒绝下载`)
-    process.exit(1)
+// Release 里随产物上传的 SHA256SUMS.txt 是下载校验和注入的基准
+let releaseHashes = {}
+const sumsAsset = assetByName.get('SHA256SUMS.txt')
+if (sumsAsset) {
+  releaseHashes = parseChecksums((await downloadBuffer(sumsAsset.url)).toString('utf8'))
+} else if (injectHashes) {
+  console.error(`Release ${tag} 缺少 SHA256SUMS.txt，无法注入哈希`)
+  process.exit(1)
+}
+const assetToKey = new Map(ASSETS.map(it => [it.asset, it.key]))
+const publishedByKey = {}
+for (const [name, hash] of Object.entries(releaseHashes)) {
+  const key = assetToKey.get(name)
+  if (key) {
+    publishedByKey[key] = hash
   }
+}
+
+for (const item of selected) {
   const asset = assetByName.get(item.asset)
   if (!asset) {
     console.error(`Release ${tag} 缺少资产 ${item.asset}`)
+    process.exit(1)
+  }
+  const expected = publishedByKey[item.key] || EXPECTED_SHA256[item.key]
+  if (!expected) {
+    console.error(`没有 ${item.asset} 的校验哈希，拒绝下载`)
     process.exit(1)
   }
   const destDir = path.join(outDir, item.key)
@@ -132,7 +187,7 @@ for (const item of selected) {
   if (actual !== expected) {
     fs.rmSync(dest, { force: true })
     console.error(`${item.asset} 哈希不匹配！期望 ${expected}，实际 ${actual}`)
-    console.error('请确认 verify.js 已更新为该 Release 产物的哈希，且 Release 资产未被替换')
+    console.error('请确认 Release 资产与 SHA256SUMS.txt 一致，且未被替换')
     process.exit(1)
   }
   if (item.platform !== 'win32') {
@@ -141,5 +196,13 @@ for (const item of selected) {
     } catch {}
   }
   console.log(`  sha256 校验通过: ${actual}`)
+}
+
+if (injectHashes) {
+  const hashes = {}
+  for (const item of ASSETS) {
+    hashes[item.key] = publishedByKey[item.key] || EXPECTED_SHA256[item.key]
+  }
+  injectHashesIntoVerifyFile(hashes)
 }
 console.log('ds-evolve 产物准备完成')
