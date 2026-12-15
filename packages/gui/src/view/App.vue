@@ -2,6 +2,7 @@
 import * as Icons from '@ant-design/icons-vue';
 
 import { ipcRenderer } from 'electron'
+import { BRAND_ICONS } from '@/view/components/icons/brand-icons'
 import createMenus from '@/view/router/menu'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { appliedTheme, initTheme, getAntThemeConfig } from './composables/theme'
@@ -53,17 +54,22 @@ export default {
     // 预计算菜单图标引用，避免 ant-design-vue 渲染上下文无法访问 $options 方法
     menuIconMap () {
       const map = {}
+      const resolveIcon = (icon) => {
+        if (!icon) {
+          return Icons.FileOutlined
+        }
+        // 品牌图标（npm / git / python）优先于 antd 图标解析
+        if (BRAND_ICONS[icon]) {
+          return BRAND_ICONS[icon]
+        }
+        const iconName = icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase()) + 'Outlined'
+        return Icons[iconName] || Icons.FileOutlined
+      }
       for (const item of this.menus) {
-        const iconName = item.icon
-          ? item.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase()) + 'Outlined'
-          : 'FileOutlined'
-        map[item.path] = Icons[iconName]
+        map[item.path] = resolveIcon(item.icon)
         if (item.children) {
           for (const child of item.children) {
-            const cIconName = child.icon
-              ? child.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase()) + 'Outlined'
-              : 'FileOutlined'
-            map[child.path] = Icons[cIconName]
+            map[child.path] = resolveIcon(child.icon)
           }
         }
       }

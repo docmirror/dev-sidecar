@@ -2,9 +2,9 @@ import { VERSION_3_FEATURE_ENABLED } from '../../version-3-feature.js'
 
 export default function createMenus (app) {
   const plugins = [
-    { title: 'NPM加速', path: '/plugin/node', icon: 'like' },
-    { title: 'Git.exe代理', path: '/plugin/git', icon: 'github' },
-    { title: 'PIP加速', path: '/plugin/pip', icon: 'bulb' },
+    { title: 'NPM加速', path: '/plugin/node', icon: 'npm' },
+    { title: 'Git.exe代理', path: '/plugin/git', icon: 'git' },
+    { title: 'PIP加速', path: '/plugin/pip', icon: 'python' },
     { title: 'Xget 加速', path: '/plugin/xget', icon: 'global' },
     { title: '网络检测', path: '/plugin/free-eye', icon: 'eye' },
     { title: '网页诊断', path: '/plugin/web-diagnostics', icon: 'global' },
