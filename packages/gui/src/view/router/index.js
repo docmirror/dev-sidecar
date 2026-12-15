@@ -8,7 +8,6 @@ import FreeEye from '../pages/plugin/free-eye.vue'
 import Evolve from '../pages/plugin/evolve.vue'
 import WebDiagnostics from '../pages/plugin/web-diagnostics.vue'
 import P2p from '../pages/plugin/p2p.vue'
-import Evolve from '../pages/plugin/evolve.vue'
 import Proxy from '../pages/proxy'
 import Server from '../pages/server'
 import ServiceGroup from '../pages/service-group.vue'
@@ -36,7 +35,6 @@ const routes = [
   { path: '/plugin/web-diagnostics', component: WebDiagnostics },
   { path: '/plugin/overwall', component: Overwall },
   { path: '/plugin/p2p', component: P2p },
-  { path: '/plugin/evolve', component: Evolve },
 ]
 
 export default routes
