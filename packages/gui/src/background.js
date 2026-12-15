@@ -4,13 +4,26 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import DevSidecar from '@blue-frontier/dev-sidecar'
 import electron from './electron.js'
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, Tray } = electron
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  powerMonitor,
+  screen,
+  Tray,
+} = electron
 import fs from 'node:fs'
 import minimist from 'minimist'
 import backend from './bridge/backend.js'
 import jsonApi from '@blue-frontier/mitmproxy/src/json.js'
 import log from './utils/util.log.gui.js'
-import { TRAY_PLUGINS, TRAY_ACTIONS } from './generated/tray-plugins.js'
+import { resolveMitmproxyPath } from './utils/util.mitmproxy-path.js'
+import { TRAY_ACTIONS, TRAY_PLUGINS } from './generated/tray-plugins.js'
 import { VERSION_3_FEATURE_ENABLED } from './version-3-feature.js'
 import feedback from './bridge/feedback/backend.js'
 
@@ -49,24 +62,39 @@ app.commandLine.appendSwitch('disable-client-side-phishing-detection') // 钓鱼
 app.commandLine.appendSwitch('disable-domain-reliability') // 域名可靠性监控
 
 // ── 通过 --disable-features 禁用的 Chromium Feature 列表 ──
-app.commandLine.appendSwitch('disable-features', [
-  'MediaRouter', // 投屏 / 媒体路由
-  'WebRTC', // 实时通信（视频/音频通话）
-  'SensorAPI', // 传感器 API（陀螺仪/加速度计等）
-  'GamepadAPI', // 游戏手柄 API
-  'ColorCorrectRendering', // 显示颜色校正
-  'SerializeBackingStores', // 页面内容序列化到磁盘缓存
-  'CrashReporting', // Chromium 崩溃报告（已有自身日志）
-  'TranslateUI', // 翻译 UI
-  'AutofillServerCommunication', // 自动填充服务器通信
-  'SafeBrowsing', // 安全浏览（URL 黑名单检查）
-  'NotificationTriggers', // 定时通知
-  'WebPayments', // 支付请求 API
-  'BackgroundFetch', // 后台下载
-].join(','))
+app.commandLine.appendSwitch(
+  'disable-features',
+  [
+    'MediaRouter', // 投屏 / 媒体路由
+    'WebRTC', // 实时通信（视频/音频通话）
+    'SensorAPI', // 传感器 API（陀螺仪/加速度计等）
+    'GamepadAPI', // 游戏手柄 API
+    'ColorCorrectRendering', // 显示颜色校正
+    'SerializeBackingStores', // 页面内容序列化到磁盘缓存
+    'CrashReporting', // Chromium 崩溃报告（已有自身日志）
+    'TranslateUI', // 翻译 UI
+    'AutofillServerCommunication', // 自动填充服务器通信
+    'SafeBrowsing', // 安全浏览（URL 黑名单检查）
+    'NotificationTriggers', // 定时通知
+    'WebPayments', // 支付请求 API
+    'BackgroundFetch', // 后台下载
+  ].join(','),
+)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const isDevelopment = process.env.NODE_ENV !== 'production'
+
+function resolvePreloadPath () {
+  const candidates = [
+    path.join(__dirname, '..', 'preload', 'index.cjs'),
+    path.join(process.cwd(), 'out', 'preload', 'index.cjs'),
+  ]
+  return candidates.find(file => fs.existsSync(file)) || candidates[0]
+}
+
+function resolveRendererEntry () {
+  return path.join(__dirname, '..', 'renderer', 'index.html')
+}
 
 let _powerMonitor = powerMonitor
 
@@ -84,7 +112,8 @@ try {
   log.error('配置加载失败:', e)
 }
 
-let hideDockWhenWinClose = DevSidecar.api.config.get().app.dock.hideWhenWinClose || false
+let hideDockWhenWinClose
+  = DevSidecar.api.config.get().app.dock.hideWhenWinClose || false
 
 function openDevTools () {
   try {
@@ -137,7 +166,7 @@ function readUserSetting () {
 // needUnlock：仅在 setting.json 的 overwall 解锁后显示（与首页一致）
 // restartServer：切换后若代理服务在运行则重启
 function getMitmproxyPath () {
-  return path.join(__dirname, 'bridge', 'mitmproxy.js')
+  return resolveMitmproxyPath()
 }
 
 function isOverwallUnlocked () {
@@ -190,7 +219,10 @@ async function toggleTraySwitch (key, checked) {
       await DevSidecar.api.config.save(config)
     } else if (key === 'server') {
       if (checked) {
-        await DevSidecar.api.server.start({ mitmproxyPath: getMitmproxyPath(), setting })
+        await DevSidecar.api.server.start({
+          mitmproxyPath: getMitmproxyPath(),
+          setting,
+        })
       } else {
         await DevSidecar.api.server.close()
       }
@@ -231,7 +263,10 @@ async function toggleTraySwitch (key, checked) {
         await DevSidecar.api.config.save(config)
         const def = TRAY_PLUGINS.find(p => p.key === key)
         if (def?.restartServer && DevSidecar.api.status.get().server?.enabled) {
-          await DevSidecar.api.server.restart({ mitmproxyPath: getMitmproxyPath(), setting })
+          await DevSidecar.api.server.restart({
+            mitmproxyPath: getMitmproxyPath(),
+            setting,
+          })
         }
       }
     }
@@ -287,8 +322,16 @@ function setTray () {
       { type: 'separator' },
     ]
 
-    const serverItem = { label: '代理服务', type: 'checkbox', click: menuItem => toggleTraySwitch('server', menuItem.checked) }
-    const proxyItem = { label: '系统代理', type: 'checkbox', click: menuItem => toggleTraySwitch('proxy', menuItem.checked) }
+    const serverItem = {
+      label: '代理服务',
+      type: 'checkbox',
+      click: menuItem => toggleTraySwitch('server', menuItem.checked),
+    }
+    const proxyItem = {
+      label: '系统代理',
+      type: 'checkbox',
+      click: menuItem => toggleTraySwitch('proxy', menuItem.checked),
+    }
     items.push(serverItem, proxyItem)
 
     checkables.plugins = {}
@@ -323,9 +366,18 @@ function setTray () {
           try {
             const ret = await feedback.report({})
             const tail = `日志包：${ret.zipPath}\n\n请在打开的页面里把该文件拖入输入框上传。`
-            await dialog.showMessageBox({ type: 'info', title: '反馈材料已准备', message: '已打开 GitHub 反馈页面', detail: tail, buttons: ['确定'] })
+            await dialog.showMessageBox({
+              type: 'info',
+              title: '反馈材料已准备',
+              message: '已打开 GitHub 反馈页面',
+              detail: tail,
+              buttons: ['确定'],
+            })
           } catch (e) {
-            dialog.showErrorBox('生成反馈材料失败', String(e && e.message ? e.message : e))
+            dialog.showErrorBox(
+              '生成反馈材料失败',
+              String(e && e.message ? e.message : e),
+            )
           }
         },
       },
@@ -345,7 +397,9 @@ function setTray () {
     checkables.server = menu.items.find(i => i.label === '代理服务')
     checkables.proxy = menu.items.find(i => i.label === '系统代理')
     for (const def of visible) {
-      checkables.plugins[def.key] = menu.items.find(i => i.label === def.name)
+      checkables.plugins[def.key] = menu.items.find(
+        i => i.label === def.name,
+      )
     }
     return menu
   }
@@ -361,7 +415,11 @@ function setTray () {
       }
       for (const [key, item] of Object.entries(checkables.plugins)) {
         if (item) {
-          item.checked = !!(status.plugin && status.plugin[key] && status.plugin[key].enabled)
+          item.checked = !!(
+            status.plugin
+            && status.plugin[key]
+            && status.plugin[key].enabled
+          )
         }
       }
       // Linux 需重新 setContextMenu 才能让勾选变化被桌面环境感知
@@ -437,7 +495,8 @@ function checkHideWin () {
     dialog.showMessageBox({
       type: 'info',
       title: '提示：请先设置快捷键',
-      message: '由于大部分 Linux 系统没有系统托盘，所以需使用快捷键呼出窗口。\n但您还未设置快捷键，请先到 “设置” 页面中设置好快捷键，再关闭窗口。',
+      message:
+        '由于大部分 Linux 系统没有系统托盘，所以需使用快捷键呼出窗口。\n但您还未设置快捷键，请先到 “设置” 页面中设置好快捷键，再关闭窗口。',
       buttons: ['确定'],
     })
     return false
@@ -485,14 +544,27 @@ function loadAppIcon () {
 
   // Windows 下优先使用 exe 同款 ico，任务栏图标更清晰
   if (isWindows) {
-    candidates.push(path.join(process.resourcesPath, 'extra', 'icons', 'icon.ico'))
+    candidates.push(
+      path.join(process.resourcesPath, 'extra', 'icons', 'icon.ico'),
+    )
   }
-  // 优先：从 asar 内读取
-  candidates.push(path.join(app.getAppPath(), 'dist', 'icon.png'))
+  // 优先：从 asar 内读取（electron-vite 迁移：图标随 renderer 产物输出到 out/renderer）
+  candidates.push(path.join(app.getAppPath(), 'out', 'renderer', 'icon.png'))
   // 回退：asar.unpacked 真实路径
-  candidates.push(path.join(app.getAppPath(), '..', 'app.asar.unpacked', 'dist', 'icon.png'))
+  candidates.push(
+    path.join(
+      app.getAppPath(),
+      '..',
+      'app.asar.unpacked',
+      'out',
+      'renderer',
+      'icon.png',
+    ),
+  )
   // 再回退：extra 资源目录
-  candidates.push(path.join(process.resourcesPath, 'extra', 'icons', '512x512.png'))
+  candidates.push(
+    path.join(process.resourcesPath, 'extra', 'icons', '512x512.png'),
+  )
   // 开发模式回退
   candidates.push(path.resolve('public/icon.png'))
 
@@ -501,7 +573,9 @@ function loadAppIcon () {
       if (p && fs.existsSync(p)) {
         return nativeImage.createFromPath(p)
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   return nativeImage.createEmpty()
@@ -517,8 +591,14 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
     log.warn('获取屏幕工作区失败，使用默认窗口尺寸:', e)
   }
   // 默认放大窗口，同时限制在屏幕工作区内，避免小屏上超出可见范围
-  const width = Math.max(960, Math.min(windowSize.width || 1200, workArea.width - 40))
-  const height = Math.max(640, Math.min(windowSize.height || 860, workArea.height - 40))
+  const width = Math.max(
+    960,
+    Math.min(windowSize.width || 1200, workArea.width - 40),
+  )
+  const height = Math.max(
+    640,
+    Math.min(windowSize.height || 860, workArea.height - 40),
+  )
 
   try {
     win = new BrowserWindow({
@@ -529,14 +609,13 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
       center: true,
       title: 'DevSidecar',
       webPreferences: {
-        enableRemoteModule: true,
-        contextIsolation: false,
-        nativeWindowOpen: true, // ADD THIS
         // 网页诊断页用 <webview> 内嵌目标站点；未开启时 $refs 只是普通元素（没有 loadURL）
         webviewTag: true,
-        // Use pluginOptions.nodeIntegration, leave this alone
-        // See nklayman.github.io/vue-cli-plugin-electron-builder/guide/security.html#node-integration for more info
-        nodeIntegration: true, // process.env.ELECTRON_NODE_INTEGRATION
+        // electron-vite 迁移：开启上下文隔离，渲染进程通过 preload 暴露的 window.electron 访问 API。
+        // preload 只用到 electron 模块，不需要 sandbox: false，保持默认沙箱开启。
+        contextIsolation: true,
+        nodeIntegration: false,
+        preload: resolvePreloadPath(),
       },
       show: !startHideWindow,
       icon: loadAppIcon(),
@@ -559,13 +638,13 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
     _powerMonitor.setupMainWindow(win)
   }
 
-  if (process.env.WEBPACK_DEV_SERVER_URL) {
-    // Load the url of the dev server if in development mode
-    win.loadURL(process.env.WEBPACK_DEV_SERVER_URL)
+  if (process.env.ELECTRON_RENDERER_URL) {
+    // electron-vite 开发服务器
+    win.loadURL(process.env.ELECTRON_RENDERER_URL)
     // 默认不自动打开 DevTools，需要调试时可手动按 F12 或通过托盘菜单打开
   } else {
-    // Load the index.html when not in development
-    win.loadFile(path.join(app.getAppPath(), 'dist', 'index.html'))
+    // 生产环境：加载 electron-vite 构建的 renderer 产物
+    win.loadFile(resolveRendererEntry())
   }
 
   if (startHideWindow) {
@@ -602,7 +681,10 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
       hideWin('win close', true)
     } else {
       // 弹窗提示，选择关闭策略
-      win.webContents.send('close.showTip', { closeStrategy, showHideShortcut: config.app.showHideShortcut })
+      win.webContents.send('close.showTip', {
+        closeStrategy,
+        showHideShortcut: config.app.showHideShortcut,
+      })
     }
   })
 
@@ -612,29 +694,71 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
   })
 
   const shortcut = (event, input) => {
-    if (input.key === 'F12' && input.type === 'keyUp' && !input.control && !input.shift && !input.alt && !input.meta) {
+    if (
+      input.key === 'F12'
+      && input.type === 'keyUp'
+      && !input.control
+      && !input.shift
+      && !input.alt
+      && !input.meta
+    ) {
       // 按 F12，打开/关闭 开发者工具
       event.preventDefault()
       switchDevTools()
-    } else if (input.key === 'F5' && input.type === 'keyUp' && !input.control && !input.shift && !input.alt && !input.meta) {
+    } else if (
+      input.key === 'F5'
+      && input.type === 'keyUp'
+      && !input.control
+      && !input.shift
+      && !input.alt
+      && !input.meta
+    ) {
       // 按 F5，刷新页面
       event.preventDefault()
       win.webContents.reload()
     } else {
       // 全文检索框（SearchBar）相关快捷键
-      if ((input.key === 'F' || input.key === 'f') && input.type === 'keyDown' && input.control && !input.shift && !input.alt && !input.meta) {
+      if (
+        (input.key === 'F' || input.key === 'f')
+        && input.type === 'keyDown'
+        && input.control
+        && !input.shift
+        && !input.alt
+        && !input.meta
+      ) {
         // 按 Ctrl + F，显示或隐藏全文检索框（SearchBar）
         event.preventDefault()
         win.webContents.send('search-bar', { key: 'show-hide' })
-      } else if (input.key === 'Escape' && input.type === 'keyUp' && !input.control && !input.shift && !input.alt && !input.meta) {
+      } else if (
+        input.key === 'Escape'
+        && input.type === 'keyUp'
+        && !input.control
+        && !input.shift
+        && !input.alt
+        && !input.meta
+      ) {
         // 按 ESC，隐藏全文检索框（SearchBar）
         event.preventDefault()
         win.webContents.send('search-bar', { key: 'hide' })
-      } else if (input.key === 'F3' && input.type === 'keyDown' && !input.control && !input.shift && !input.alt && !input.meta) {
+      } else if (
+        input.key === 'F3'
+        && input.type === 'keyDown'
+        && !input.control
+        && !input.shift
+        && !input.alt
+        && !input.meta
+      ) {
         // 按 F3，全文检索框（SearchBar）定位到下一个
         event.preventDefault()
         win.webContents.send('search-bar', { key: 'next' })
-      } else if (input.key === 'F3' && input.type === 'keyDown' && !input.control && input.shift && !input.alt && !input.meta) {
+      } else if (
+        input.key === 'F3'
+        && input.type === 'keyDown'
+        && !input.control
+        && input.shift
+        && !input.alt
+        && !input.meta
+      ) {
         // 按 Shift + F3，全文检索框（SearchBar）定位到上一个
         event.preventDefault()
         win.webContents.send('search-bar', { key: 'previous' })
@@ -644,10 +768,15 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
 
   // 监听键盘事件
   win.webContents.on('before-input-event', (event, input) => {
-    win.webContents.executeJavaScript('config')
+    win.webContents
+      .executeJavaScript('config')
       .then((value) => {
         console.info('window.config:', value, ', key:', input.key)
-        if (!value || (value.disableBeforeInputEvent !== true && value.disableBeforeInputEvent !== 'true')) {
+        if (
+          !value
+          || (value.disableBeforeInputEvent !== true
+            && value.disableBeforeInputEvent !== 'true')
+        ) {
           shortcut(event, input)
         }
       })
@@ -735,7 +864,10 @@ function registerShowHideShortcut (showHideShortcut) {
 }
 
 function normalizeBooleanArg (value) {
-  const text = `${value}`.replace(/^["']+|["']+$/g, '').trim().toLowerCase()
+  const text = `${value}`
+    .replace(/^["']+|["']+$/g, '')
+    .trim()
+    .toLowerCase()
   if (text === 'true' || text === '1') {
     return true
   }
@@ -770,7 +902,12 @@ function initApp () {
       const appPath = app.getAppPath()
       let iconPath = path.join(appPath, 'extra', 'icons', '512x512-2.png')
       if (!fs.existsSync(iconPath)) {
-        iconPath = path.join(path.dirname(appPath), 'extra', 'icons', '512x512-2.png')
+        iconPath = path.join(
+          path.dirname(appPath),
+          'extra',
+          'icons',
+          '512x512-2.png',
+        )
       }
       app.dock.setIcon(iconPath)
     })
@@ -800,7 +937,12 @@ try {
       startHideWindow = hideWindowArg
     }
   }
-  log.info('startHideWindow = ', startHideWindow, ', app.getLoginItemSettings() = ', jsonApi.stringify2(app.getLoginItemSettings()))
+  log.info(
+    'startHideWindow = ',
+    startHideWindow,
+    ', app.getLoginItemSettings() = ',
+    jsonApi.stringify2(app.getLoginItemSettings()),
+  )
 
   // 禁止双开
   const isFirstInstance = app.requestSingleInstanceLock()
@@ -824,7 +966,9 @@ try {
       log.info('new app started, command:', commandLine)
       if (win) {
         if (parseHideWindowArg(commandLine) === true) {
-          log.info('second instance requested hidden startup; keep window hidden')
+          log.info(
+            'second instance requested hidden startup; keep window hidden',
+          )
           return
         }
         showWin()
@@ -882,7 +1026,10 @@ try {
           const mod = await import('./background/powerMonitor.js')
           _powerMonitor = mod.powerMonitor
         } catch (e) {
-          log.error(`加载 './background/powerMonitor' 失败，现捕获异常并使用默认的 powerMonitor。\r\n目前，启动着DS重启电脑时，将无法正常关闭系统代理，届时请自行关闭系统代理！\r\n捕获的异常信息:`, e)
+          log.error(
+            `加载 './background/powerMonitor' 失败，现捕获异常并使用默认的 powerMonitor。\r\n目前，启动着DS重启电脑时，将无法正常关闭系统代理，届时请自行关闭系统代理！\r\n捕获的异常信息:`,
+            e,
+          )
         }
       }
 
@@ -895,7 +1042,17 @@ try {
       }
 
       try {
-        const context = { win, app, beforeQuit, quit, ipcMain, dialog, log, api: DevSidecar.api, changeAppConfig }
+        const context = {
+          win,
+          app,
+          beforeQuit,
+          quit,
+          ipcMain,
+          dialog,
+          log,
+          api: DevSidecar.api,
+          changeAppConfig,
+        }
         backend.install(context) // 模块安装
       } catch (err) {
         log.error('install modules error:', err)

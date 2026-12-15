@@ -3,7 +3,8 @@ const publishProvider = process.env.VUE_APP_PUBLISH_PROVIDER
 
 // 本地开发自动检测当前平台和架构，CI 构建全部架构
 const isCI = !!process.env.CI
-const localArch = process.arch === 'ia32' ? 'ia32' : process.arch === 'arm64' ? 'arm64' : 'x64'
+const localArch
+  = process.arch === 'ia32' ? 'ia32' : process.arch === 'arm64' ? 'arm64' : 'x64'
 
 // 产物目录。默认放在仓库内（dist_electron），但工作区被打了 Low 完整性标签时，
 // 产物（包括 NSIS 卸载器写出器）会继承 Low，Windows 便用 Low 令牌启动它，
@@ -17,7 +18,10 @@ module.exports = {
   electronVersion: '42.11.18', // 与 devDependency 实际解析到的版本一致（^42.11.16 → 42.11.18）；hoisted 布局下 builder 无法从 node_modules 推断版本，故显式钉住
   productName: 'dev-sidecar',
   artifactName: 'DevSidecar-${version}-${arch}.${ext}',
-  copyright: 'Copyright © 2020-' + new Date().getFullYear() + ' Greper, WangLiang, CuteOmega',
+  copyright:
+    `Copyright © 2020-${
+      new Date().getFullYear()
+    } Greper, WangLiang, CuteOmega`,
   directories: {
     output: outputDir,
     buildResources: 'build',
@@ -25,35 +29,14 @@ module.exports = {
   asar: {
     smartUnpack: true,
   },
-  asarUnpack: [
-    'src/bridge/mitmproxy.js',
-    'dist/icon.png',
-  ],
+  asarUnpack: ['out/main/bridge/mitmproxy.js'],
   files: [
     {
-      from: 'dist',
-      to: 'dist',
-      filter: [
-        '**/*',
-        '!win-*/**/*',
-        '!mac-*/**/*',
-        '!linux-*/**/*',
-        '!*.zip',
-        '!*.dmg',
-        '!*.blockmap',
-        '!*.exe',
-        '!*.AppImage',
-        '!*.deb',
-        '!*.rpm',
-        '!*.tar.gz',
-        '!*.flatpak',
-        '!builder-*.yml',
-        '!builder-*.yaml',
-      ],
+      from: 'out',
+      to: 'out',
+      filter: ['**/*', '!*.zip', '!*.dmg', '!*.blockmap'],
     },
-    'src/**/*',
     'package.json',
-    // extra/ 在 extraResources 中已复制，此处不需要再打包进 asar
   ],
   extraResources: [
     {
@@ -85,9 +68,7 @@ module.exports = {
           { target: 'nsis', arch: ['ia32'] },
           { target: 'nsis', arch: ['arm64'] },
         ]
-      : [
-          { target: 'nsis', arch: [localArch] },
-        ],
+      : [{ target: 'nsis', arch: [localArch] }],
   },
   linux: {
     icon: 'build/mac/',

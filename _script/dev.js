@@ -43,8 +43,10 @@ const TIMEOUT_SEC    = 120;
 
 const REPO_ROOT      = path.resolve(__dirname, '..');
 const GUI_DIR        = path.join(REPO_ROOT, 'packages', 'gui');
-const ELECTRON_DEV   = path.join(__dirname, 'electron-dev.mjs');
 const IS_WIN         = process.platform === 'win32';
+// electron-vite 迁移后，开发启动统一由 `electron-vite dev` 负责（Vite dev server + Electron）。
+// 旧的 electron-dev.mjs 依赖已删除的 @vue/cli-service，已从仓库移除。
+const PNPM           = IS_WIN ? 'pnpm.cmd' : 'pnpm';
 
 // ── 受限环境适配（沙箱 / 无 GUI 权限的自动化环境） ─────────────
 // 仅在检测到 DSH 沙箱（DSH_SHELL=1）或显式指定 DEV_SIDECAR_SANDBOX_HOME 时生效，
@@ -108,17 +110,6 @@ function applySandboxCompat() {
 // ── 工具函数 ──────────────────────────────────────────────────
 const log = (msg) => console.log(msg);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function getNodePath() {
-  try {
-    return IS_WIN
-      ? execSync('where node', { encoding: 'utf8' }).trim().split(/\r?\n/)[0]
-      : execSync('which node', { encoding: 'utf8' }).trim();
-  } catch {
-    console.error('node 未找到，请确认已安装 Node.js 并加入 PATH');
-    process.exit(1);
-  }
-}
 
 function isPortInUse(port) {
   return new Promise((resolve) => {
@@ -227,12 +218,13 @@ async function stopProcesses() {
 }
 
 async function startServer(devPort) {
-  const node = getNodePath();
+  // electron-vite 的 vite 端口在 electron.vite.config.mjs 中读取 DS_DEV_PORT
+  const env = { ...process.env, DS_DEV_PORT: String(devPort) };
 
   if (FOREGROUND) {
     log('== starting dev-sidecar in foreground (Ctrl+C to stop) ==');
-    const child = spawn(node, [ELECTRON_DEV, '--port', String(devPort)],
-      { cwd: GUI_DIR, stdio: 'inherit' });
+    const child = spawn(PNPM, ['exec', 'electron-vite', 'dev'],
+      { cwd: GUI_DIR, stdio: 'inherit', env });
 
     if (!IS_WIN) {
       process.on('SIGINT', () => { child.kill('SIGINT'); });
@@ -243,10 +235,11 @@ async function startServer(devPort) {
   }
 
   log('== starting dev-sidecar ==');
-  const child = spawn(node, [ELECTRON_DEV, '--port', String(devPort)], {
+  const child = spawn(PNPM, ['exec', 'electron-vite', 'dev'], {
     cwd: GUI_DIR,
     detached: true,
     stdio: 'ignore',
+    env,
     ...(IS_WIN && { windowsHide: true }),
   });
   child.unref();

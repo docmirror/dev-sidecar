@@ -23,10 +23,13 @@ try {
 // extra/ 在打包后位于 resources/extra（extraResources，asar 外），根目录即 extra/ 的上一级。
 // server 子进程（fork）继承 GUI 主进程在 bridge/api/backend.js 里解析好的 DS_EXTRA_PATH
 // （app.isPackaged ? resourcesPath/extra : appPath/extra）。开发模式该 env 未设时回退到
-// __dirname/../../（packages/gui/extra，与 src/ 平级在 gui 包根下），使 dev 下也命中 extra/。
+// gui 包根：本文件构建时会被复制到 out/main/bridge/，所以 __dirname 三级向上才是包根；
+// 直接从 src/bridge/ 运行时两级向上。用 extra/ 是否存在选择，兼容两种位置。
 const extraPath = process.env.DS_EXTRA_PATH
+const devRootCandidates = [path.join(__dirname, '../../..'), path.join(__dirname, '../..')]
+const devRoot = devRootCandidates.find(candidate => fs.existsSync(path.join(candidate, 'extra')))
 config.setting.rootDir = extraPath
   ? path.dirname(extraPath)
-  : path.join(__dirname, '../..')
+  : (devRoot || devRootCandidates[0])
 log.info(`start mitmproxy by gui bridge, configPath: ${configPath}`)
 server.start(config)

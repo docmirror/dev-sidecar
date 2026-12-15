@@ -1,15 +1,15 @@
 let latestConfirmTime = null
 
 function install (app, api) {
-  api.ipc.on('error.core', (event, message) => {
+  api.ipc.on('error.core', (message) => {
     console.error('view on error', message)
     const key = message.key
     if (key === 'server') {
       handleServerStartError(message, message.error, app, api)
     }
   })
-  api.ipc.on('error', (event, message) => {
-    console.error('error', event, message)
+  api.ipc.on('error', (message) => {
+    console.error('error', message)
   })
 }
 

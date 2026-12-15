@@ -7,9 +7,7 @@ import electron from '../../electron.js'
 const { ipcMain, net, session, dialog } = electron
 import electronUpdater from 'electron-updater'
 const { autoUpdater } = electronUpdater
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
-const pkg = require('../../../package.json')
+import pkg from '../../../package.json'
 import appPathUtil from '../../utils/util.apppath.js'
 import log from '../../utils/util.log.gui.js'
 import { isNewVersion } from '@blue-frontier/dev-sidecar/src/utils/util.version.js'
@@ -739,9 +737,9 @@ function updateHandle (app, api, win, beforeQuit, quit, log) {
    */
   async function updatePartElevated (app, partPackagePath, target) {
     const scriptPath = path.join(path.dirname(partPackagePath), 'apply-update.ps1')
-    const quote = p => String(p).replaceAll("'", "''")
+    const quote = p => String(p).replaceAll('\'', '\'\'')
     const script = [
-      "$ErrorActionPreference = 'Stop'",
+      '$ErrorActionPreference = \'Stop\'',
       // 连同 mitmproxy 子进程一起结束，避免占用 resources 里的文件
       `taskkill /PID ${process.pid} /T /F | Out-Null`,
       'Start-Sleep -Milliseconds 800',

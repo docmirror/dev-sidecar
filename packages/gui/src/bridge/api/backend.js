@@ -2,15 +2,12 @@ import fs from 'node:fs'
 // 内核身份（构建期烘焙的提交 SHA），供底栏展示；内核 version 已废弃，不展示
 import { KERNEL_SHA_FULL, KERNEL_SHA_SHORT } from '../../generated/kernel-info.js'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import DevSidecar from '@blue-frontier/dev-sidecar'
 import electron from '../../electron.js'
 const { app, ipcMain, shell } = electron
 import lodash from 'lodash'
 import jsonApi from '@blue-frontier/mitmproxy/src/json.js'
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
-const pk = require('../../../package.json')
+import pk from '../../../package.json'
 import configLoader from '@blue-frontier/dev-sidecar/src/config/local-config-loader.js'
 import loggerFactory from '@blue-frontier/dev-sidecar/src/utils/util.logger.js'
 import log from '../../utils/util.log.gui.js'
@@ -18,10 +15,14 @@ import dateUtil from '@blue-frontier/dev-sidecar/src/utils/util.date.js'
 import coreConfig from '@blue-frontier/dev-sidecar/src/config/index.js'
 import serviceGroup from '@blue-frontier/dev-sidecar/src/service-group.js'
 import { installRootCa as installRootCaIntoStore, openFile } from './root-ca.js'
+import * as securityMigrate from '@blue-frontier/dev-sidecar/src/utils/util.security-migrate'
+import { redactLogDir } from '@blue-frontier/dev-sidecar/src/utils/util.redact-logs'
+import { resolveMitmproxyPath } from '../../utils/util.mitmproxy-path.js'
 
 const { defaultConfig: coreDefaultConfig } = coreConfig
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const mitmproxyPath = path.join(__dirname, '../mitmproxy.js')
+// 迁移到 electron-vite 后主进程统一打包进 out/main，相对源码目录的路径不再成立，
+// 统一由 util.mitmproxy-path 按构建产物布局解析
+const mitmproxyPath = resolveMitmproxyPath()
 // extra/ 在打包后位于 resources/extra（extraResources，asar 外）；开发时在项目根 extra/
 // 不能用 getAppPath()：打包后它是 app.asar，exe 在 asar 内无法执行
 process.env.DS_EXTRA_PATH = app.isPackaged
@@ -82,7 +83,7 @@ const localApi = {
       }
 
       return {
-        // 源码运行时由 electron-dev.mjs 注入 `<base>-dev.<指纹>`，仅用于展示
+        // 开发调试时可由 DEV_SIDECAR_DISPLAY_VERSION 注入 `<base>-dev.<指纹>`，仅用于展示
         version: process.env.DEV_SIDECAR_DISPLAY_VERSION || pk.version,
         // 内核身份只用提交 SHA（version 已废弃）
         kernel: { sha: KERNEL_SHA_SHORT, shaFull: KERNEL_SHA_FULL },
@@ -115,13 +116,11 @@ const localApi = {
     },
     /** 迁移 2.2.0 → 3.0.0（migrations/v3.0.0）：密钥入 SecretStore，删明文 */
     async securityMigrate () {
-      const migrate = require('@blue-frontier/dev-sidecar/src/utils/util.security-migrate')
-      return migrate.runMigration_to3_0_0()
+      return securityMigrate.runMigration_to3_0_0()
     },
     /** 一键脱敏历史日志 */
     async redactLogs () {
       const dir = loggerFactory.getLogDir()
-      const { redactLogDir } = require('@blue-frontier/dev-sidecar/src/utils/util.redact-logs')
       return redactLogDir(dir)
     },
     getSystemPlatform (throwIfUnknown = false) {
@@ -353,6 +352,23 @@ const localApi = {
     },
   },
   shell: {
+    /**
+     * 打开外部链接。此前渲染进程直接通过 preload 暴露的 shell.openExternal 调用，
+     * 等于把任意 URL 启动能力交给页面脚本；现在和 openPath 一样走 apiInvoke，
+     * 由主进程校验协议后再调用原生 API，preload 也就不需要 shell 了。
+     */
+    openExternal (url) {
+      let parsed
+      try {
+        parsed = new URL(url)
+      } catch {
+        throw new Error(`无效的链接: ${url}`)
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error(`不允许打开非 http(s) 链接: ${parsed.protocol}`)
+      }
+      return shell.openExternal(parsed.href)
+    },
     /**
      * 使用 Electron 主进程原生 API 打开文件（避免 cmd.exe start 权限问题）。
      * 返回 { ok, path, error }：openPath 失败时只给一句错误文本，调用方必须据此判断，

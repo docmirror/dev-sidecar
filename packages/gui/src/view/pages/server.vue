@@ -433,7 +433,7 @@ export default defineComponent({
       return list.some((element) => element.cf === true)
     },
     registerSpeedTestEvent () {
-      const listener = async (event, message) => {
+      const listener = async (message) => {
         if (message.key === 'getList') {
           // 数据验证和标准化
           const validatedData = {}

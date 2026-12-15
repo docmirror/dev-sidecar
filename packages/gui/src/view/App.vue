@@ -1,16 +1,16 @@
 <script>
-import * as Icons from '@ant-design/icons-vue';
+import * as Icons from '@ant-design/icons-vue'
 
-import { ipcRenderer } from 'electron'
+import { ipcRenderer } from '@/utils/util.ipc'
 import createMenus from '@/view/router/menu'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
-import { appliedTheme, initTheme, getAntThemeConfig } from './composables/theme'
+import { appliedTheme, getAntThemeConfig, initTheme } from './composables/theme'
 import { installOverlayGuard } from './utils/overlay-guard'
 
 export default {
   name: 'App',
 
-  data() {
+  data () {
     return {
       locale: zhCN,
       info: {
@@ -37,13 +37,13 @@ export default {
   },
 
   computed: {
-    theme() {
+    theme () {
       return appliedTheme.value
     },
-    themeConfig() {
+    themeConfig () {
       return getAntThemeConfig(this.theme === 'dark')
     },
-    updateState() {
+    updateState () {
       return (this.$global && this.$global.update) || null
     },
     isPreRelease () {
@@ -55,13 +55,13 @@ export default {
       const map = {}
       for (const item of this.menus) {
         const iconName = item.icon
-          ? item.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase()) + 'Outlined'
+          ? `${item.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase())}Outlined`
           : 'FileOutlined'
         map[item.path] = Icons[iconName]
         if (item.children) {
           for (const child of item.children) {
             const cIconName = child.icon
-              ? child.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase()) + 'Outlined'
+              ? `${child.icon.replace(/(^|-)(\w)/g, (_, _s, c) => c.toUpperCase())}Outlined`
               : 'FileOutlined'
             map[child.path] = Icons[cIconName]
           }
@@ -141,12 +141,12 @@ export default {
     },
   },
 
-  created() {
+  created () {
     this.menus = createMenus(this)
     this.configReadyPromise = this.refreshConfigAndInfo()
     ipcRenderer.on('config.changed', this.onConfigChanged)
 
-    ipcRenderer.on('search-bar', (_, message) => {
+    ipcRenderer.on('search-bar', (message) => {
       if (window.config.disableSearchBar) {
         this.hideSearchBar = true
         return
@@ -184,7 +184,7 @@ export default {
     })
   },
 
-  async mounted() {
+  async mounted () {
     if (this.configReadyPromise) {
       await this.configReadyPromise
     }
@@ -199,7 +199,7 @@ export default {
     this.updateSelectedKeys(this.$route.fullPath)
   },
 
-  beforeUnmount() {
+  beforeUnmount () {
     ipcRenderer.removeListener('config.changed', this.onConfigChanged)
     // 清理主题监听器
     if (this.cleanupTheme) {
@@ -247,7 +247,7 @@ export default {
       const pad = num => String(num).padStart(2, '0')
       return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
     },
-    async refreshConfigAndInfo() {
+    async refreshConfigAndInfo () {
       try {
         const config = await this.$api.config.get()
         if (config) {
@@ -267,10 +267,10 @@ export default {
         console.error('刷新信息出现异常：', e)
       }
     },
-    async onConfigChanged() {
+    async onConfigChanged () {
       await this.refreshConfigAndInfo()
     },
-    updateSelectedKeys(currentPath) {
+    updateSelectedKeys (currentPath) {
       for (const item of this.menus || []) {
         if (item.path === currentPath) {
           this.selectedKeys = [item.path]
@@ -293,7 +293,7 @@ export default {
         this.selectedKeys = [this.menus[0].path]
       }
     },
-    handleMenuClick({ key }) {
+    handleMenuClick ({ key }) {
       console.log('menu click:', key)
       window.config.disableSearchBar = false
       this.$router.replace(key)
@@ -310,10 +310,10 @@ export default {
         }
       }
     },
-    async openExternal(url) {
+    async openExternal (url) {
       await this.$api.ipc.openExternal(url)
     },
-    doSearchBarInputFocus() {
+    doSearchBarInputFocus () {
       this.$nextTick(() => {
         const searchBarInput = document.getElementById('search-bar-input')
         if (searchBarInput) {
@@ -321,24 +321,24 @@ export default {
         }
       })
     },
-    doSearchBarSearch(message, isPrevious) {
+    doSearchBarSearch (message, isPrevious) {
       this.$nextTick(() => {
         const searchBarInput = document.getElementById('search-bar-input')
         if (searchBarInput) {
           const event = new CustomEvent('search-bar-search', {
-            detail: { keyword: searchBarInput.value, isPrevious }
+            detail: { keyword: searchBarInput.value, isPrevious },
           })
           document.dispatchEvent(event)
         }
       })
     },
-    onSearchBarInput(value) {
+    onSearchBarInput (value) {
       const event = new CustomEvent('search-bar-input', {
-        detail: { keyword: value }
+        detail: { keyword: value },
       })
       document.dispatchEvent(event)
     },
-    onSearchBarInputKeyup(event) {
+    onSearchBarInputKeyup (event) {
       if (this.searchBarInputKeyupTimeout) {
         clearTimeout(this.searchBarInputKeyupTimeout)
       }
@@ -346,10 +346,10 @@ export default {
         this.onSearchBarInput(event.target.value)
       }, 300)
     },
-    onSearchBarFocus() {
+    onSearchBarFocus () {
       this.searchBarIsFocused = true
     },
-    onSearchBarBlur() {
+    onSearchBarBlur () {
       this.searchBarIsFocused = false
     },
   },
@@ -367,135 +367,137 @@ export default {
         正在下载新版本：{{ Math.floor(updateState.progress || 0) }}%
       </div>
       <div class="ds_layout">
-      <a-layout>
-        <a-layout-sider :style="{ background: theme === 'dark' ? '#1e1f22' : '#ffffff', overflowY: 'auto' }">
-          <div class="logo" />
-          <div class="aside">
-            <a-menu
-              mode="inline"
-              v-model:selectedKeys="selectedKeys"
-              v-model:openKeys="openKeys"
-              @click="handleMenuClick"
-            >
-              <template v-for="item in menus" :key="item.path">
-                <a-sub-menu v-if="item.children && item.children.length" :key="item.path">
-                  <template #icon>
-                    <component :is="menuIconMap[item.path]" />
-                  </template>
-                  <template #title>{{ item.title }}</template>
-                  <a-menu-item v-for="child in item.children" :key="child.path">
-                    <template #icon>
-                      <component :is="menuIconMap[child.path]" />
-                    </template>
-                    {{ child.title }}
-                  </a-menu-item>
-                </a-sub-menu>
-                <a-menu-item v-else :key="item.path">
-                  <template #icon>
-                    <component :is="menuIconMap[item.path]" />
-                  </template>
-                  {{ item.title }}
-                </a-menu-item>
-              </template>
-            </a-menu>
-          </div>
-        </a-layout-sider>
         <a-layout>
-          <!-- <a-layout-header>Header</a-layout-header> -->
-          <a-layout-content>
-            <div v-if="isPreRelease" class="pre-release-banner">
-              当前运行的是测试版本，可能不稳定，请谨慎使用
+          <a-layout-sider :style="{ background: theme === 'dark' ? '#1e1f22' : '#ffffff', overflowY: 'auto' }">
+            <div class="logo" />
+            <div class="aside">
+              <a-menu
+                v-model:selected-keys="selectedKeys"
+                v-model:open-keys="openKeys"
+                mode="inline"
+                @click="handleMenuClick"
+              >
+                <template v-for="item in menus" :key="item.path">
+                  <a-sub-menu v-if="item.children && item.children.length" :key="item.path">
+                    <template #icon>
+                      <component :is="menuIconMap[item.path]" />
+                    </template>
+                    <template #title>
+                      {{ item.title }}
+                    </template>
+                    <a-menu-item v-for="child in item.children" :key="child.path">
+                      <template #icon>
+                        <component :is="menuIconMap[child.path]" />
+                      </template>
+                      {{ child.title }}
+                    </a-menu-item>
+                  </a-sub-menu>
+                  <a-menu-item v-else :key="item.path">
+                    <template #icon>
+                      <component :is="menuIconMap[item.path]" />
+                    </template>
+                    {{ item.title }}
+                  </a-menu-item>
+                </template>
+              </a-menu>
             </div>
-            <div v-show="!hideSearchBar" class="search-bar">
-              <a-input
-                id="search-bar-input"
-                placeholder="搜索..."
-                @keyup="onSearchBarInputKeyup"
-                @focus="onSearchBarFocus"
-                @blur="onSearchBarBlur"
-              />
-            </div>
-            <div class="content-inner">
-              <router-view id="document" />
-            </div>
-          </a-layout-content>
-          <a-layout-footer>
-            <div class="footer">
-              <div class="footer-config-row">
-                <!-- 只有内置配置生效时才显示版本行；共享/个人/用户配置由下方版本选择器展示，避免重复。 -->
-                <div v-if="configVersionInfo.source === '内置配置' && configVersionInfo.text" class="config-version">
-                  <label>配置版本：</label>
-                  <code>{{ configVersionInfo.text }}</code>
-                  <span v-if="configVersionInfo.source" class="config-version-source">（{{ configVersionInfo.source }}）</span>
+          </a-layout-sider>
+          <a-layout>
+            <!-- <a-layout-header>Header</a-layout-header> -->
+            <a-layout-content>
+              <div v-if="isPreRelease" class="pre-release-banner">
+                当前运行的是测试版本，可能不稳定，请谨慎使用
+              </div>
+              <div v-show="!hideSearchBar" class="search-bar">
+                <a-input
+                  id="search-bar-input"
+                  placeholder="搜索..."
+                  @keyup="onSearchBarInputKeyup"
+                  @focus="onSearchBarFocus"
+                  @blur="onSearchBarBlur"
+                />
+              </div>
+              <div class="content-inner">
+                <router-view id="document" />
+              </div>
+            </a-layout-content>
+            <a-layout-footer>
+              <div class="footer">
+                <div class="footer-config-row">
+                  <!-- 只有内置配置生效时才显示版本行；共享/个人/用户配置由下方版本选择器展示，避免重复。 -->
+                  <div v-if="configVersionInfo.source === '内置配置' && configVersionInfo.text" class="config-version">
+                    <label>配置版本：</label>
+                    <code>{{ configVersionInfo.text }}</code>
+                    <span v-if="configVersionInfo.source" class="config-version-source">（{{ configVersionInfo.source }}）</span>
+                  </div>
+
+                  <div v-if="sharedVersionSelector.visible" class="config-profile-selector">
+                    <label>共享远程版本：</label>
+                    <a-select
+                      :value="sharedVersionSelector.selected"
+                      :placeholder="sharedVersionSelector.placeholder"
+                      :dropdown-match-select-width="false"
+                      :dropdown-style="{ minWidth: '380px' }"
+                      size="small"
+                      style="width: 350px"
+                      @change="version => setRemoteConfigVersion('', version)"
+                    >
+                      <a-select-option v-if="!sharedVersionSelector.options.length" value="" disabled>
+                        {{ sharedVersionSelector.placeholder }}
+                      </a-select-option>
+                      <a-select-option
+                        v-for="item in sharedVersionSelector.options"
+                        :key="item.version || 'latest'"
+                        :value="item.version"
+                      >
+                        {{ versionOptionLabel(item) }}
+                      </a-select-option>
+                    </a-select>
+                  </div>
+
+                  <div v-if="personalVersionSelector.visible" class="config-profile-selector">
+                    <label>个人远程版本：</label>
+                    <a-select
+                      :value="personalVersionSelector.selected"
+                      :placeholder="personalVersionSelector.placeholder"
+                      :dropdown-match-select-width="false"
+                      :dropdown-style="{ minWidth: '380px' }"
+                      size="small"
+                      style="width: 350px"
+                      @change="version => setRemoteConfigVersion('_personal', version)"
+                    >
+                      <a-select-option v-if="!personalVersionSelector.options.length" value="" disabled>
+                        {{ personalVersionSelector.placeholder }}
+                      </a-select-option>
+                      <a-select-option
+                        v-for="item in personalVersionSelector.options"
+                        :key="item.version || 'latest'"
+                        :value="item.version"
+                      >
+                        {{ versionOptionLabel(item) }}
+                      </a-select-option>
+                    </a-select>
+                  </div>
                 </div>
 
-                <div v-if="sharedVersionSelector.visible" class="config-profile-selector">
-                  <label>共享远程版本：</label>
-                  <a-select
-                    :value="sharedVersionSelector.selected"
-                    :placeholder="sharedVersionSelector.placeholder"
-                    :dropdown-match-select-width="false"
-                    :dropdown-style="{ minWidth: '380px' }"
-                    size="small"
-                    style="width: 350px"
-                    @change="version => setRemoteConfigVersion('', version)"
-                  >
-                    <a-select-option v-if="!sharedVersionSelector.options.length" value="" disabled>
-                      {{ sharedVersionSelector.placeholder }}
-                    </a-select-option>
-                    <a-select-option
-                      v-for="item in sharedVersionSelector.options"
-                      :key="item.version || 'latest'"
-                      :value="item.version"
-                    >
-                      {{ versionOptionLabel(item) }}
-                    </a-select-option>
-                  </a-select>
-                </div>
-
-                <div v-if="personalVersionSelector.visible" class="config-profile-selector">
-                  <label>个人远程版本：</label>
-                  <a-select
-                    :value="personalVersionSelector.selected"
-                    :placeholder="personalVersionSelector.placeholder"
-                    :dropdown-match-select-width="false"
-                    :dropdown-style="{ minWidth: '380px' }"
-                    size="small"
-                    style="width: 350px"
-                    @change="version => setRemoteConfigVersion('_personal', version)"
-                  >
-                    <a-select-option v-if="!personalVersionSelector.options.length" value="" disabled>
-                      {{ personalVersionSelector.placeholder }}
-                    </a-select-option>
-                    <a-select-option
-                      v-for="item in personalVersionSelector.options"
-                      :key="item.version || 'latest'"
-                      :value="item.version"
-                    >
-                      {{ versionOptionLabel(item) }}
-                    </a-select-option>
-                  </a-select>
+                <div class="mt5">
+                  ©2020-{{ new Date().getFullYear() }} docmirror.cn by
+                  <a @click="openExternal('https://github.com/greper')">Greper</a>,
+                  <a @click="openExternal('https://github.com/wangliang181230')">WangLiang</a>,
+                  <a @click="openExternal('https://github.com/cute-omega')">CuteOmega</a>
+                  <span class="ml5">{{ info.version }}</span>
+                  <!-- 内核身份：只展示提交 SHA（内核 version 已废弃）；完整 SHA 放 tooltip 便于排障对照 -->
+                  <span
+                    class="ml5"
+                    :title="info.kernel && info.kernel.shaFull ? `内核完整提交：${info.kernel.shaFull}` : '未取到内核提交（可能是未经 prebuild 的构建）'"
+                  >内核 ds-core@{{ info.kernel && info.kernel.sha ? info.kernel.sha : '未知' }}</span>
+                  <span v-if="isPreRelease" class="pre-release-tag">非正式版</span>
                 </div>
               </div>
-
-              <div class="mt5">
-                ©2020-{{ new Date().getFullYear() }} docmirror.cn by
-                <a @click="openExternal('https://github.com/greper')">Greper</a>,
-                <a @click="openExternal('https://github.com/wangliang181230')">WangLiang</a>,
-                <a @click="openExternal('https://github.com/cute-omega')">CuteOmega</a>
-                <span class="ml5">{{ info.version }}</span>
-                <!-- 内核身份：只展示提交 SHA（内核 version 已废弃）；完整 SHA 放 tooltip 便于排障对照 -->
-                <span
-                  class="ml5"
-                  :title="info.kernel && info.kernel.shaFull ? '内核完整提交：' + info.kernel.shaFull : '未取到内核提交（可能是未经 prebuild 的构建）'"
-                >内核 ds-core@{{ info.kernel && info.kernel.sha ? info.kernel.sha : '未知' }}</span>
-                <span v-if="isPreRelease" class="pre-release-tag">非正式版</span>
-              </div>
-            </div>
-          </a-layout-footer>
+            </a-layout-footer>
+          </a-layout>
         </a-layout>
-      </a-layout>
-    </div>
+      </div>
     </a-app>
   </a-config-provider>
 </template>
@@ -537,4 +539,3 @@ export default {
   opacity: 0.75;
 }
 </style>
-

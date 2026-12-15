@@ -1,5 +1,5 @@
 import lodash from 'lodash'
-import { ipcRenderer } from 'electron'
+import { ipcRenderer } from '../../utils/util.ipc'
 import DsContainer from '../components/container'
 
 export default {

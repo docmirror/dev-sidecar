@@ -1,8 +1,7 @@
 <script>
-import { defineComponent } from 'vue';
+import { defineComponent } from 'vue'
 
 export default defineComponent({
-  emits: ['update:open', 'setup'],
   name: 'SetupCa',
 
   components: {
@@ -18,6 +17,7 @@ export default defineComponent({
       type: Boolean,
     },
   },
+  emits: ['update:open', 'setup'],
 
   data () {
     return {
@@ -27,7 +27,8 @@ export default defineComponent({
 
   computed: {
     setupImage () {
-      const base = process.env.BASE_URL || './'
+      // renderer 里没有 Node 的 process 全局对象，webpack 的 process.env.BASE_URL 改用 Vite 的 import.meta.env.BASE_URL
+      const base = import.meta.env.BASE_URL || './'
       if (this.systemPlatform === 'mac') {
         return `${base}setup-mac.png`
       } else if (this.systemPlatform === 'linux') {
@@ -63,7 +64,7 @@ export default defineComponent({
       this.onClose()
     },
   },
-});
+})
 </script>
 
 <template>
@@ -73,10 +74,10 @@ export default defineComponent({
     :mask-closable="true"
     :keyboard="true"
     :open="open"
-    @after-open-change="afterVisibleChange"
     width="660px"
     height="100%"
     wrap-class-name="json-wrapper"
+    @after-open-change="afterVisibleChange"
     @close="onClose"
   >
     <template #title>

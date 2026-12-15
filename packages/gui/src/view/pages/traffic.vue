@@ -70,7 +70,7 @@ export default defineComponent({
   },
 
   methods: {
-    onTraffic (event, message) {
+    onTraffic (message) {
       if (message && message.key === 'stats' && message.value) {
         this.traffic.total = message.value.total || this.traffic.total
         this.rawProcessStats = message.value.processStats || []
