@@ -10,12 +10,18 @@ Pre-release, beta, local and unofficial development builds are unsupported.
 
 Please do **not** open a public issue for security problems.
 
-Two channels are accepted:
+**Submit reports to Blue-Frontier/ds-core** through GitHub private vulnerability
+reporting:
+https://github.com/Blue-Frontier/ds-core/security/advisories/new
+(Security -> Advisories -> Report a vulnerability). The kernel and shared code
+live in that repository; reports are triaged there.
 
-1. **GitHub private vulnerability reporting** on this repository
-   (Security -> Advisories -> Report a vulnerability). This is preferred.
-2. **PGP-encrypted email** to **cuteomega@foxmail.com**. Plain-text email
-   reports are not accepted; encrypt the report with the public key below.
+If GitHub private vulnerability reporting is unavailable, PGP-encrypted email to
+**cuteomega@foxmail.com** is accepted as a fallback. Plain-text email reports are not
+accepted; encrypt the report with the public key below and send the encrypted
+message as a **plain-text attachment** (for example a `.asc` or `.txt` file), not inline in
+the email body. This mailbox is hosted by Tencent QQ Mail in mainland China so
+notifications can be received promptly.
 
 The public key fingerprint is:
 
