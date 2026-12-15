@@ -1,50 +1,24 @@
-// ds-evolve 可执行文件的 SHA-256 校验（独立成模块，便于单元测试）。
+// ds-evolve 可执行文件的受信任 SHA-256，按「平台-架构」写死在 GUI 仓库代码里。
+// 不读取环境变量，也不读取旁置的 .sha256 / SHA256SUMS.txt：
+// 校验基准只能随 GUI 一起发布，避免替换二进制时顺便替换校验文件绕过检查。
+// 发布新版 ds-evolve 时，把各平台产物的哈希更新到这里并提交 GUI。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import path from 'node:path'
 
-// 期望的 SHA-256 来源（任一匹配即可）：
-//   1. 环境变量 DS_EVOLVE_SHA256（发布时固定，优先级最高）
-//   2. 可执行文件旁的 <exe>.sha256
-//   3. 同目录 SHA256SUMS.txt 里对应文件名的条目
-export function readExpectedHashes (binPath, env = process.env) {
-  const expected = []
-  if (env.DS_EVOLVE_SHA256) {
-    for (const part of env.DS_EVOLVE_SHA256.split(/[\s,]+/)) {
-      if (/^[0-9a-f]{64}$/i.test(part.trim())) {
-        expected.push(part.trim().toLowerCase())
-      }
-    }
-  }
-  try {
-    const side = fs.readFileSync(`${binPath}.sha256`, 'utf8').trim().split(/\s+/)[0]
-    if (/^[0-9a-f]{64}$/i.test(side)) {
-      expected.push(side.toLowerCase())
-    }
-  } catch {
-    // 没有 .sha256
-  }
-  try {
-    const sums = fs.readFileSync(path.join(path.dirname(binPath), 'SHA256SUMS.txt'), 'utf8')
-    for (const line of sums.split(/\r?\n/)) {
-      const matched = line.match(/^([0-9a-f]{64})\s+\*?(.+)$/i)
-      if (matched && path.basename(matched[2].trim()) === path.basename(binPath)) {
-        expected.push(matched[1].toLowerCase())
-      }
-    }
-  } catch {
-    // 没有 SHA256SUMS.txt
-  }
-  return [...new Set(expected)]
+export const EXPECTED_SHA256 = {
+  'win32-x64': 'df715595f44fee51a7dfff851b60dfae0bc510c3f3155bbeb0dbc100f9e6fcdc',
+  // 其余平台需分别在对应系统上构建后补充：
+  // 'darwin-x64': '',
+  // 'darwin-arm64': '',
+  // 'linux-x64': '',
+  // 'linux-arm64': '',
 }
 
-export function verifyBinary (binPath, env = process.env) {
-  const expected = readExpectedHashes(binPath, env)
-  if (expected.length === 0) {
-    return {
-      ok: false,
-      error: '缺少 SHA256 校验文件：请把 ds-evolve 的 .sha256 放在同目录，或设置环境变量 DS_EVOLVE_SHA256',
-    }
+export function verifyBinary (binPath, platform = process.platform, arch = process.arch) {
+  const key = `${platform}-${arch}`
+  const expected = EXPECTED_SHA256[key]
+  if (!expected) {
+    return { ok: false, error: `当前平台 ${key} 没有记录受信任的 ds-evolve 哈希，拒绝运行` }
   }
   let actual
   try {
@@ -52,8 +26,8 @@ export function verifyBinary (binPath, env = process.env) {
   } catch (e) {
     return { ok: false, error: `读取 ds-evolve 失败: ${e.message}` }
   }
-  if (!expected.includes(actual)) {
-    return { ok: false, error: `ds-evolve 校验失败：SHA256 期望 ${expected[0]}，实际 ${actual}` }
+  if (actual !== expected) {
+    return { ok: false, error: `ds-evolve 校验失败：期望 ${expected}，实际 ${actual}` }
   }
   return { ok: true, sha256: actual }
 }
