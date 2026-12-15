@@ -7,10 +7,11 @@ import fs from 'node:fs'
 
 export const EXPECTED_SHA256 = {
   // 对应 ds-evolve 仓库 GitHub Actions 构建的操作系统产物（每次发布新版本需同步更新）：
-  // Windows X64 / Linux X64 / macOS ARM64
-  'win32-x64': '3ec436ccc0b0c86212e2c8f3ced93d5c87cb05c8b4ca50a2cc49032fea6821b0',
-  'linux-x64': '2424993196fc337c70e17dcc0ef4300fe1c771690dc38dcb3888bc41ed381dbd',
-  'darwin-arm64': 'd80004383640703f2c760e20ee7244d503cb58494403691100cd9fc11ed6f15c',
+  // Windows X64 / Linux X64 / Linux ARM64 / macOS ARM64
+  'win32-x64': 'c8775a1498f484986af45361efed36670107fa3e18bb0edb5da882c9162d69ee',
+  'linux-x64': '98a15e54d95b3cb428cfefd63d09402a4e57ea131275d3af9e2d1dd4eed835ab',
+  'linux-arm64': '63cbfd438a54ea9e2769f0866977723ccbaaf506afd4c31067f71131520fc196',
+  'darwin-arm64': '5f7720f239a68a0eae591251c8f0c4e33a9cd0476bed9aa68b3b3c73d68bd2a0',
 }
 
 export function verifyBinary (binPath, platform = process.platform, arch = process.arch) {
