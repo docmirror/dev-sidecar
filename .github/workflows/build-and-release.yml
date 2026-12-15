@@ -45,6 +45,9 @@ jobs:
       # 手动触发时可以选 disabled 跳过签名（SignPath 不可用/未配置时先发未签名包）；
       # push / tag 触发没有该 input，保持默认签名行为。
       SIGNING_ENABLED: ${{ github.event_name != 'workflow_dispatch' || inputs.signing != 'disabled' }}
+      # 私有仓库 Blue-Frontier/ds-evolve 的 Release 读取令牌；fork PR 没有该 secret 时跳过下载
+      DS_EVOLVE_TOKEN: ${{ secrets.DS_EVOLVE_TOKEN }}
+      DS_EVOLVE_RELEASE_TAG: ${{ vars.DS_EVOLVE_RELEASE_TAG || 'v0.1.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -218,6 +221,22 @@ jobs:
           echo "Run _script/linux-arm64-prepare.sh";
           echo "--------------------";
           bash _script/linux-arm64-prepare.sh;
+
+      - name: "Download ds-evolve binaries"
+        if: ${{ env.DS_EVOLVE_TOKEN != '' }}
+        shell: bash
+        env:
+          DS_EVOLVE_PLATFORMS: ${{ matrix.os == 'windows' && 'win32' || matrix.os == 'macos' && 'darwin' || 'linux' }}
+        run: |
+          node packages/gui/scripts/download-evolve.mjs \
+            --tag "$DS_EVOLVE_RELEASE_TAG" \
+            --platforms "$DS_EVOLVE_PLATFORMS" \
+            --out packages/gui/evolve
+
+      - name: "Skip ds-evolve download (no token for fork PR)"
+        if: ${{ env.DS_EVOLVE_TOKEN == '' }}
+        run: |
+          echo "::warning::DS_EVOLVE_TOKEN 未配置，跳过 ds-evolve 下载；本次产物不包含 Evolve 功能"
 
       - name: "npm run electron:build:ci (Windows/macOS)"
         if: ${{ matrix.os != 'ubuntu' }}

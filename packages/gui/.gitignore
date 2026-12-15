@@ -26,3 +26,5 @@ pnpm-debug.log*
 #Electron-builder output
 /dist_electron
 /config
+# CI/本地下载的 ds-evolve 闭源可执行文件（不入库，构建时按平台下载并校验哈希）
+/evolve
