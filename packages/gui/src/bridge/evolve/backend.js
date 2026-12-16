@@ -1,13 +1,9 @@
-// Evolve：引擎不在本仓库内；这里负责找到闭合的引擎目录、校验目录树哈希，
-// 并用 Electron 自带的 Node 运行时（ELECTRON_RUN_AS_NODE=1）启动引擎、转发 NDJSON 事件。
-import fs from 'node:fs'
-import path from 'node:path'
+// Evolve：引擎不在本仓库内，安装包也不携带引擎。
+// 用户激活订阅后，GUI 通过激活服务下载经目录树哈希校验的 V8 字节码引擎到用户缓存目录，
+// 之后复用 Electron 自带的 Node 运行时（ELECTRON_RUN_AS_NODE=1）启动引擎。
 import { spawn } from 'node:child_process'
-import electron from '../../electron.js'
-import { verifyEngine } from './verify.js'
-
-const { app } = electron
-const ENGINE_ENTRY = path.join('bin', 'evolve.mjs')
+import { activateLicense, getLicenseStatus } from './license-client.js'
+import { ensureEngine } from './runtime.js'
 
 function send (win, key, value) {
   if (win && !win.isDestroyed()) {
@@ -15,49 +11,12 @@ function send (win, key, value) {
   }
 }
 
-function findEngineDir () {
-  const candidates = []
-  if (process.env.DS_EVOLVE_DIR) {
-    candidates.push(process.env.DS_EVOLVE_DIR)
-  }
-  if (app.isPackaged) {
-    candidates.push(path.join(process.resourcesPath, 'evolve'))
-  }
-  candidates.push(path.join(app.getAppPath(), 'evolve', `${process.platform}-${process.arch}`))
-  candidates.push(path.join(app.getAppPath(), 'evolve'))
-  for (const dir of candidates) {
-    try {
-      if (dir && fs.existsSync(path.join(dir, ENGINE_ENTRY))) {
-        return dir
-      }
-    } catch {
-      // 忽略无权限或无效路径
-    }
-  }
-  return null
-}
-
-function resolveEngine () {
-  const dir = findEngineDir()
-  if (!dir) {
-    return {
-      ok: false,
-      error: '未找到 ds-evolve 引擎目录：请将引擎放到 resources/evolve/（开发目录 packages/gui/evolve/<platform>-<arch>/），或设置环境变量 DS_EVOLVE_DIR',
-    }
-  }
-  const verified = verifyEngine(dir)
-  if (!verified.ok) {
-    return { ok: false, error: verified.error }
-  }
-  return { ok: true, dir, entry: path.join(dir, ENGINE_ENTRY) }
-}
-
 function spawnEngine (engine, args, stdio) {
   return spawn(process.execPath, [engine.entry, ...args], {
     stdio,
     windowsHide: true,
-    // 复用 dev-sidecar 自带的 Electron Node 运行时，不再单独内嵌 Node
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    // 复用 dev-sidecar 自带的 Electron Node 运行时
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DS_EVOLVE_ENGINE_DIR: engine.dir },
   })
 }
 
@@ -74,11 +33,32 @@ function buildArgs (options) {
   return args
 }
 
+function publicStatus (status) {
+  if (status.ok) {
+    return {
+      ok: true,
+      licensed: true,
+      plan: status.plan,
+      licenseId: status.licenseId,
+      expiresAt: status.expiresAt,
+      remainingDays: status.remainingDays,
+    }
+  }
+  return {
+    ok: false,
+    licensed: false,
+    code: status.code || status.error,
+    message: status.message,
+  }
+}
+
 export default {
   install (context) {
     const { win, ipcMain: ipc } = context
     let child = null
+    let starting = false
     let settled = false
+    let licenseBusy = false
 
     const finish = () => {
       settled = true
@@ -91,84 +71,61 @@ export default {
       send(win, 'error', message)
     }
 
-    const runLicenseCommand = (args, action) => {
-      const engine = resolveEngine()
-      if (!engine.ok) {
-        send(win, 'license', { ok: false, licensed: false, message: engine.error })
-        return
-      }
-      let stdout = ''
-      let stderr = ''
-      let done = false
-      let timer = null
-      const settle = (value) => {
-        if (done) {
-          return
-        }
-        done = true
-        if (timer) {
-          clearTimeout(timer)
-        }
-        send(win, 'license', { action, ...value })
-      }
-      const childProc = spawnEngine(engine, args, ['ignore', 'pipe', 'pipe'])
-      timer = setTimeout(() => {
-        try {
-          childProc.kill()
-        } catch {}
-        settle({ ok: false, licensed: false, message: '检查订阅超时，请检查网络后重试' })
-      }, 45000)
-      childProc.stdout.setEncoding('utf8')
-      childProc.stdout.on('data', (chunk) => { stdout += chunk })
-      childProc.stderr.setEncoding('utf8')
-      childProc.stderr.on('data', (chunk) => { stderr += chunk })
-      childProc.on('error', (e) => {
-        settle({ ok: false, licensed: false, message: `运行 ds-evolve 失败: ${e.message}` })
-      })
-      childProc.on('exit', (code) => {
-        let parsed = null
-        const text = stdout.trim()
-        if (text) {
-          try {
-            parsed = JSON.parse(text)
-          } catch {
-            const lines = text.split(/\r?\n/).filter(Boolean)
-            for (let i = lines.length - 1; i >= 0; i--) {
-              try {
-                parsed = JSON.parse(lines[i])
-                break
-              } catch {}
-            }
-          }
-        }
-        if (parsed && typeof parsed === 'object') {
-          settle(parsed)
-          return
-        }
-        const detail = stderr.trim() || text
-        settle({
-          ok: false,
-          licensed: false,
-          message: detail || `ds-evolve 退出码 ${code}`,
-        })
-      })
-    }
-
-    ipc.on('evolve', (event, arg) => {
+    ipc.on('evolve', async (event, arg) => {
       if (!arg || !arg.key) {
         return
       }
-      if (arg.key === 'license-status' || arg.key === 'activate') {
-        const action = arg.key === 'activate' ? 'activate' : 'status'
-        if (action === 'activate') {
-          const code = String(arg.code || '').trim()
-          if (!code) {
-            send(win, 'license', { ok: false, licensed: false, action, message: '请输入卡密' })
+      if (arg.key === 'license-status') {
+        if (licenseBusy) {
+          return
+        }
+        licenseBusy = true
+        try {
+          send(win, 'license', { action: 'status', ...publicStatus(getLicenseStatus()) })
+        } finally {
+          licenseBusy = false
+        }
+        return
+      }
+      if (arg.key === 'activate') {
+        if (licenseBusy) {
+          return
+        }
+        const code = String(arg.code || '').trim()
+        if (!code) {
+          send(win, 'license', { action: 'activate', ok: false, licensed: false, message: '请输入卡密' })
+          return
+        }
+        licenseBusy = true
+        try {
+          const result = await activateLicense(code)
+          if (!result.ok) {
+            send(win, 'license', { action: 'activate', ...publicStatus(result) })
             return
           }
-          runLicenseCommand(['--activate', code, '--json'], action)
-        } else {
-          runLicenseCommand(['--license-status', '--json'], action)
+          // 激活成功后立即下载引擎，失败不否定激活结果，下次运行时再重试
+          let engineError = null
+          if (!process.env.DS_EVOLVE_DIR) {
+            const engine = await ensureEngine()
+            if (!engine.ok) {
+              engineError = engine.error
+            }
+          }
+          send(win, 'license', {
+            action: 'activate',
+            ...publicStatus(result),
+            renewed: Boolean(result.renewed),
+            engineError,
+          })
+        } catch (e) {
+          send(win, 'license', {
+            action: 'activate',
+            ok: false,
+            licensed: false,
+            message: e.message || '激活失败',
+          })
+        } finally {
+          licenseBusy = false
         }
         return
       }
@@ -185,7 +142,7 @@ export default {
       if (arg.key !== 'run') {
         return
       }
-      if (child) {
+      if (child || starting) {
         send(win, 'error', '已有任务正在运行')
         return
       }
@@ -194,7 +151,13 @@ export default {
         send(win, 'error', '请输入域名')
         return
       }
-      const engine = resolveEngine()
+      starting = true
+      let engine
+      try {
+        engine = await ensureEngine()
+      } finally {
+        starting = false
+      }
       if (!engine.ok) {
         send(win, 'error', engine.error)
         return

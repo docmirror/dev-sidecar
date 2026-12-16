@@ -1,61 +1,7 @@
-// ds-evolve 引擎 zip / 目录树哈希的纯工具函数（可在测试里单独导入）
-import crypto from 'node:crypto'
+// ds-evolve 字节码引擎 zip 解压（仅支持本项目确定性 zip 使用的 store/deflate）
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-
-export function sha256 (buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex')
-}
-
-export function listFiles (dir, prefix = '') {
-  const files = []
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      files.push(...listFiles(full, rel))
-    } else if (entry.isFile()) {
-      files.push({ rel, full })
-    }
-  }
-  return files
-}
-
-// 与 ds-evolve 构建脚本和 GUI verify.js 中的 treeSha256 完全一致
-export function treeSha256 (dir) {
-  const files = listFiles(dir).sort((a, b) =>
-    Buffer.compare(Buffer.from(a.rel, 'utf8'), Buffer.from(b.rel, 'utf8')))
-  const hash = crypto.createHash('sha256')
-  for (const { rel, full } of files) {
-    const data = fs.readFileSync(full)
-    const fileHash = crypto.createHash('sha256').update(data).digest('hex')
-    hash.update(`${rel}\0${data.length}\0${fileHash}\n`)
-  }
-  return hash.digest('hex')
-}
-
-export function parseChecksums (text) {
-  const map = {}
-  for (const line of String(text).split(/\r?\n/)) {
-    const m = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i)
-    if (m) {
-      map[m[2].trim()] = m[1].toLowerCase()
-    }
-  }
-  return map
-}
-
-export function parseTreeMap (text) {
-  const map = {}
-  for (const line of String(text).split(/\r?\n/)) {
-    const m = line.trim().match(/^([0-9a-f]{64})\s+([a-z0-9]+-[a-z0-9]+)$/i)
-    if (m) {
-      map[m[2]] = m[1].toLowerCase()
-    }
-  }
-  return map
-}
 
 export function extractZip (buf, destDir) {
   let eocd = -1

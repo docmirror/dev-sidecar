@@ -39,7 +39,7 @@ jobs:
       VUE_APP_PUBLISH_CHANNEL: beta
       # 私有仓库 Blue-Frontier/ds-evolve 的 Release 读取令牌；fork PR 没有该 secret 时跳过下载
       DS_EVOLVE_TOKEN: ${{ secrets.DS_EVOLVE_TOKEN }}
-      DS_EVOLVE_RELEASE_TAG: ${{ vars.DS_EVOLVE_RELEASE_TAG || 'v0.2.0' }}
+      DS_EVOLVE_RELEASE_TAG: ${{ vars.DS_EVOLVE_RELEASE_TAG || 'v0.3.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -230,22 +230,16 @@ jobs:
           echo "--------------------";
           bash _script/linux-arm64-prepare.sh;
 
-      - name: "Download ds-evolve binaries"
+      - name: "Sync ds-evolve engine hashes"
         if: ${{ env.DS_EVOLVE_TOKEN != '' }}
         shell: bash
-        env:
-          DS_EVOLVE_PLATFORMS: ${{ matrix.os == 'windows' && 'win32' || matrix.os == 'macos' && 'darwin' || 'linux' }}
         run: |
-          node packages/gui/scripts/download-evolve.mjs \
-            --tag "$DS_EVOLVE_RELEASE_TAG" \
-            --platforms "$DS_EVOLVE_PLATFORMS" \
-            --out packages/gui/evolve \
-            --inject
+          node packages/gui/scripts/sync-evolve-hashes.mjs --tag "$DS_EVOLVE_RELEASE_TAG"
 
-      - name: "Skip ds-evolve download (no token for fork PR)"
+      - name: "Skip ds-evolve hash sync (no token for fork PR)"
         if: ${{ env.DS_EVOLVE_TOKEN == '' }}
         run: |
-          echo "::warning::DS_EVOLVE_TOKEN 未配置，跳过 ds-evolve 下载；本次产物不包含 Evolve 功能"
+          echo "::warning::DS_EVOLVE_TOKEN 未配置，跳过引擎哈希同步（使用仓库基线）"
 
       - name: "npm run electron:build:ci (Windows/macOS)"
         if: ${{ matrix.os != 'ubuntu' }}

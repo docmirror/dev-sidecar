@@ -9,12 +9,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const EXPECTED_SHA256 = {
-  // 对应 ds-evolve v0.2.0 Release 的 ENGINE-TREE-SHA256.txt（CI 会按所选 Release 标签自动覆盖注入）
-  'win32-x64': '9aa04c635dd3cfa7df8010f5103934c97b90f7360f0fe81fc96c5619cb614976',
-  'linux-x64': '276a66768c777819e022397dbab27c69cf746657c38927ea35a94dd11d147fc3',
-  'linux-arm64': '14d8bb9c611ec89d83e972636f839e24a8784a2349c0b3b735168df950cc160d',
-  'darwin-arm64': '0718a895587fcb03d15a7cb124b2a30f0829922e8346a78f7f02718898f10ebe',
-  'darwin-x64': '11ab5b5e6ca2c895494dbdceb42fa6094eac3f8a639b28c84a40c1e7ea6ded8f',
+  // 对应 ds-evolve v0.3.0 Release 的字节码引擎 ENGINE-TREE-SHA256.txt（CI 会按 Release 标签自动覆盖注入）
+  'win32-x64': '3582c989005224607976b8b85748359d5aa966368800168d1e5b6047cd931446',
+  'linux-x64': '04acf0ed7d686190eb3b2d1a8be3cf97f2a349eeef1f42ebf593c975f0e1ee0d',
+  'linux-arm64': 'f3d7aeb64385601a8d5647f2402c424e532e958b2e6b66b21a83eabab195ece0',
+  'darwin-arm64': 'aa1ea9cbe68dadff170ce4f61aeeb957575a49fde0fc8d54ce2398b3e510dda6',
+  'darwin-x64': '0fa954991c9253d436a73d8e2f886b3df5cf740af3d1e00e67caec72d0865022',
 }
 
 function listFiles (dir, prefix = '') {
@@ -54,8 +54,8 @@ export function verifyEngine (engineDir, platform = process.platform, arch = pro
   }
   let actual
   try {
-    if (!fs.existsSync(path.join(engineDir, 'bin', 'evolve.mjs'))) {
-      return { ok: false, error: `未找到 Evolve 引擎入口: ${path.join(engineDir, 'bin', 'evolve.mjs')}` }
+    if (!fs.existsSync(path.join(engineDir, 'bin', 'evolve.cjs'))) {
+      return { ok: false, error: `未找到 Evolve 引擎入口: ${path.join(engineDir, 'bin', 'evolve.cjs')}` }
     }
     actual = computeTreeSha256(engineDir)
   } catch (e) {

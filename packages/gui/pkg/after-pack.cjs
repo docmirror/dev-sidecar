@@ -48,27 +48,6 @@ function pruneLocales (resourcesDir, platform) {
   console.log(`Removed ${removed} unused locale files, saved ${(savedBytes / 1024 / 1024).toFixed(1)} MB`)
 }
 
-/**
- * 把构建时下载并校验过哈希的 ds-evolve 引擎目录放入 resources/evolve/。
- * 下载目录：packages/gui/evolve/<platform>-<arch>/，解压后包含 bin/evolve.mjs。
- * 未准备对应平台/架构的引擎时跳过（本地未下载或该架构暂不支持 Evolve）。
- */
-function copyEvolveEngine (context, resourcesDir) {
-  const platform = context.packager.platform.nodeName // darwin / linux / win32
-  const arch = context.arch != null ? ARCH_NAMES[context.arch] || 'x64' : 'x64'
-  const key = `${platform}-${arch}`
-  const srcDir = path.join(context.packager.projectDir, 'evolve', key)
-  if (!fs.existsSync(path.join(srcDir, 'bin', 'evolve.mjs'))) {
-    console.log(`[afterPack] 未找到 ${key} 的 ds-evolve 引擎（${path.relative(context.packager.projectDir, srcDir)}），跳过打包`)
-    return
-  }
-  const destDir = path.join(resourcesDir, 'evolve')
-  fs.rmSync(destDir, { recursive: true, force: true })
-  fs.mkdirSync(path.dirname(destDir), { recursive: true })
-  fs.cpSync(srcDir, destDir, { recursive: true })
-  console.log(`[afterPack] 已打包 ds-evolve 引擎 (${key}) -> ${destDir}`)
-}
-
 function writeAppUpdateYmlForLinux (appOutDir) {
   const publishUrl = process.env.VUE_APP_PUBLISH_URL
   const publishProvider = process.env.VUE_APP_PUBLISH_PROVIDER
@@ -101,9 +80,6 @@ exports.default = async function (context) {
 
   // 清理无用语言包
   pruneLocales(resourcesDir, platform)
-
-  // 放入按平台/架构准备并校验过哈希的 ds-evolve 引擎
-  copyEvolveEngine(context, resourcesDir)
 
   // 删除 core 包里冗余的 exe（已在 extra/ 中通过 extraResources 提供）
   const duplicateExes = [

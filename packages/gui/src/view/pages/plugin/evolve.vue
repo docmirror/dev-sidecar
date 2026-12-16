@@ -28,7 +28,7 @@
               {{ license && license.licensed ? '续费' : '激活' }}
             </a-button>
           </a-form-item>
-          <span class="evolve-license-tip">还没有卡密？请先前往购买页面购买后获取卡密。</span>
+          <span class="evolve-license-tip">还没有卡密？请先前往购买页面购买。激活成功后会自动下载引擎。</span>
         </a-form>
       </div>
       <p class="evolve-tip">
@@ -210,6 +210,9 @@ export default {
         if (message.ok && message.licensed) {
           this.cardCode = ''
           this.$message.success(message.renewed ? '续费成功' : '激活成功')
+          if (message.engineError) {
+            this.$message.warning(`引擎下载失败：${message.engineError}`)
+          }
         } else {
           this.$message.error(message.message || '激活失败')
         }
