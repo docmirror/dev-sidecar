@@ -1,13 +1,13 @@
-// Evolve：独立可执行文件 ds-evolve 的宿主桥接。
-// 引擎不在本仓库内；这里只负责找到可执行文件、校验 SHA-256、spawn 并转发 NDJSON 事件。
+// Evolve：引擎不在本仓库内；这里负责找到闭合的引擎目录、校验目录树哈希，
+// 并用 Electron 自带的 Node 运行时（ELECTRON_RUN_AS_NODE=1）启动引擎、转发 NDJSON 事件。
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import electron from '../../electron.js'
-import { verifyBinary } from './verify.js'
+import { verifyEngine } from './verify.js'
 
 const { app } = electron
-const EXE_NAME = process.platform === 'win32' ? 'ds-evolve.exe' : 'ds-evolve'
+const ENGINE_ENTRY = path.join('bin', 'evolve.mjs')
 
 function send (win, key, value) {
   if (win && !win.isDestroyed()) {
@@ -15,29 +15,50 @@ function send (win, key, value) {
   }
 }
 
-function findBinary () {
+function findEngineDir () {
   const candidates = []
-  if (process.env.DS_EVOLVE_BIN) {
-    candidates.push(process.env.DS_EVOLVE_BIN)
+  if (process.env.DS_EVOLVE_DIR) {
+    candidates.push(process.env.DS_EVOLVE_DIR)
   }
   if (app.isPackaged) {
-    candidates.push(path.join(process.resourcesPath, 'evolve', EXE_NAME))
+    candidates.push(path.join(process.resourcesPath, 'evolve'))
   }
-  candidates.push(path.join(app.getAppPath(), 'evolve', EXE_NAME))
-  const pathDirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean)
-  for (const dir of pathDirs) {
-    candidates.push(path.join(dir, EXE_NAME))
-  }
-  for (const candidate of candidates) {
+  candidates.push(path.join(app.getAppPath(), 'evolve', `${process.platform}-${process.arch}`))
+  candidates.push(path.join(app.getAppPath(), 'evolve'))
+  for (const dir of candidates) {
     try {
-      if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        return candidate
+      if (dir && fs.existsSync(path.join(dir, ENGINE_ENTRY))) {
+        return dir
       }
     } catch {
       // 忽略无权限或无效路径
     }
   }
   return null
+}
+
+function resolveEngine () {
+  const dir = findEngineDir()
+  if (!dir) {
+    return {
+      ok: false,
+      error: '未找到 ds-evolve 引擎目录：请将引擎放到 resources/evolve/（开发目录 packages/gui/evolve/<platform>-<arch>/），或设置环境变量 DS_EVOLVE_DIR',
+    }
+  }
+  const verified = verifyEngine(dir)
+  if (!verified.ok) {
+    return { ok: false, error: verified.error }
+  }
+  return { ok: true, dir, entry: path.join(dir, ENGINE_ENTRY) }
+}
+
+function spawnEngine (engine, args, stdio) {
+  return spawn(process.execPath, [engine.entry, ...args], {
+    stdio,
+    windowsHide: true,
+    // 复用 dev-sidecar 自带的 Electron Node 运行时，不再单独内嵌 Node
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  })
 }
 
 function buildArgs (options) {
@@ -71,18 +92,9 @@ export default {
     }
 
     const runLicenseCommand = (args, action) => {
-      const bin = findBinary()
-      if (!bin) {
-        send(win, 'license', {
-          ok: false,
-          licensed: false,
-          message: `未找到 ds-evolve 可执行文件（${EXE_NAME}）：请将它与 SHA256 校验文件放到 resources/evolve/，或设置环境变量 DS_EVOLVE_BIN`,
-        })
-        return
-      }
-      const verified = verifyBinary(bin)
-      if (!verified.ok) {
-        send(win, 'license', { ok: false, licensed: false, message: verified.error })
+      const engine = resolveEngine()
+      if (!engine.ok) {
+        send(win, 'license', { ok: false, licensed: false, message: engine.error })
         return
       }
       let stdout = ''
@@ -99,10 +111,7 @@ export default {
         }
         send(win, 'license', { action, ...value })
       }
-      const childProc = spawn(bin, args, {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
+      const childProc = spawnEngine(engine, args, ['ignore', 'pipe', 'pipe'])
       timer = setTimeout(() => {
         try {
           childProc.kill()
@@ -185,22 +194,14 @@ export default {
         send(win, 'error', '请输入域名')
         return
       }
-      const bin = findBinary()
-      if (!bin) {
-        send(win, 'error', `未找到 ds-evolve 可执行文件（${EXE_NAME}）：请将它与 SHA256 校验文件放到 resources/evolve/，或设置环境变量 DS_EVOLVE_BIN`)
-        return
-      }
-      const verified = verifyBinary(bin)
-      if (!verified.ok) {
-        send(win, 'error', verified.error)
+      const engine = resolveEngine()
+      if (!engine.ok) {
+        send(win, 'error', engine.error)
         return
       }
 
       settled = false
-      child = spawn(bin, buildArgs(options), {
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
+      child = spawnEngine(engine, buildArgs(options), ['pipe', 'pipe', 'pipe'])
 
       let buffer = ''
       child.stdout.setEncoding('utf8')

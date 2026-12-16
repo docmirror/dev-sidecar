@@ -47,7 +47,7 @@ jobs:
       SIGNING_ENABLED: ${{ github.event_name != 'workflow_dispatch' || inputs.signing != 'disabled' }}
       # 私有仓库 Blue-Frontier/ds-evolve 的 Release 读取令牌；fork PR 没有该 secret 时跳过下载
       DS_EVOLVE_TOKEN: ${{ secrets.DS_EVOLVE_TOKEN }}
-      DS_EVOLVE_RELEASE_TAG: ${{ vars.DS_EVOLVE_RELEASE_TAG || 'v0.1.0' }}
+      DS_EVOLVE_RELEASE_TAG: ${{ vars.DS_EVOLVE_RELEASE_TAG || 'v0.2.0' }}
     strategy:
       fail-fast: false
       matrix:

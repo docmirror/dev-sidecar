@@ -49,30 +49,24 @@ function pruneLocales (resourcesDir, platform) {
 }
 
 /**
- * 把构建时下载并校验过哈希的 ds-evolve 可执行文件放入 resources/evolve/。
- * 下载目录：packages/gui/evolve/<platform>-<arch>/ds-evolve(.exe)
- * 未准备对应平台/架构的二进制时跳过（本地未下载或该架构暂不支持 Evolve）。
+ * 把构建时下载并校验过哈希的 ds-evolve 引擎目录放入 resources/evolve/。
+ * 下载目录：packages/gui/evolve/<platform>-<arch>/，解压后包含 bin/evolve.mjs。
+ * 未准备对应平台/架构的引擎时跳过（本地未下载或该架构暂不支持 Evolve）。
  */
-function copyEvolveBinary (context, resourcesDir) {
+function copyEvolveEngine (context, resourcesDir) {
   const platform = context.packager.platform.nodeName // darwin / linux / win32
   const arch = context.arch != null ? ARCH_NAMES[context.arch] || 'x64' : 'x64'
   const key = `${platform}-${arch}`
-  const exeName = platform === 'win32' ? 'ds-evolve.exe' : 'ds-evolve'
-  const src = path.join(context.packager.projectDir, 'evolve', key, exeName)
-  if (!fs.existsSync(src)) {
-    console.log(`[afterPack] 未找到 ${key} 的 ds-evolve（${path.relative(context.packager.projectDir, src)}），跳过打包该文件`)
+  const srcDir = path.join(context.packager.projectDir, 'evolve', key)
+  if (!fs.existsSync(path.join(srcDir, 'bin', 'evolve.mjs'))) {
+    console.log(`[afterPack] 未找到 ${key} 的 ds-evolve 引擎（${path.relative(context.packager.projectDir, srcDir)}），跳过打包`)
     return
   }
   const destDir = path.join(resourcesDir, 'evolve')
-  fs.mkdirSync(destDir, { recursive: true })
-  const dest = path.join(destDir, exeName)
-  fs.copyFileSync(src, dest)
-  if (platform !== 'win32') {
-    try {
-      fs.chmodSync(dest, 0o755)
-    } catch {}
-  }
-  console.log(`[afterPack] 已打包 ds-evolve (${key}) -> ${dest}`)
+  fs.rmSync(destDir, { recursive: true, force: true })
+  fs.mkdirSync(path.dirname(destDir), { recursive: true })
+  fs.cpSync(srcDir, destDir, { recursive: true })
+  console.log(`[afterPack] 已打包 ds-evolve 引擎 (${key}) -> ${destDir}`)
 }
 
 function writeAppUpdateYmlForLinux (appOutDir) {
@@ -108,8 +102,8 @@ exports.default = async function (context) {
   // 清理无用语言包
   pruneLocales(resourcesDir, platform)
 
-  // 放入按平台/架构准备并校验过哈希的 ds-evolve
-  copyEvolveBinary(context, resourcesDir)
+  // 放入按平台/架构准备并校验过哈希的 ds-evolve 引擎
+  copyEvolveEngine(context, resourcesDir)
 
   // 删除 core 包里冗余的 exe（已在 extra/ 中通过 extraResources 提供）
   const duplicateExes = [
