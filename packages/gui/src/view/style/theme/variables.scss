@@ -631,6 +631,10 @@ hr {
 }
 
 /* 窗口拉高后露出默认白底 */
+html {
+  scrollbar-color: var(--border-color-strong) transparent;
+}
+
 html,
 body {
   background-color: var(--bg-primary);
