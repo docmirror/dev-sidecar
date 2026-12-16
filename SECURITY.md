@@ -2,20 +2,19 @@
 
 ## Supported versions
 
-Only the latest stable release is supported. Once the latest stable version
-is published, all older builds are no longer supported immediately.
+Only the latest stable release is supported. Once the latest stable version is published, all older builds are no longer supported immediately.
 Pre-release, beta, local and unofficial development builds are unsupported.
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue for security problems.
+Please **DO NOT** open a public issue for security problems.
 
-Two channels are accepted:
+**Submit reports to Blue-Frontier/ds-core** through GitHub private vulnerability reporting firstly:
+<https://github.com/Blue-Frontier/ds-core/security/advisories/new> (Security -> Advisories -> Report a vulnerability), **NO MATTER** if the report is related to ds-core or only dev-sidecar. That is because the private vulnerability reporting of dev-sidecar can only be enabled by the repo owner who keeping inactive for months.
 
-1. **GitHub private vulnerability reporting** on this repository
-   (Security -> Advisories -> Report a vulnerability). This is preferred.
-2. **PGP-encrypted email** to **cuteomega@foxmail.com**. Plain-text email
-   reports are not accepted; encrypt the report with the public key below.
+If GitHub private vulnerability reporting is unavailable or you have got no reply from that in 7 days, PGP-encrypted email to **<cuteomega@foxmail.com>** is accepted as a fallback. Plain-text email reports are not accepted; encrypt the report with the public key below and send the encrypted message as a **plain-text attachment** (for example a `.asc` or `.txt` file), not inline in the email body. (It is convenient for me to decrypt that :)
+
+This mailbox is hosted by Tencent QQ Mail in the PRC so notifications can be received promptly, but considering the laws of the PRC, we cannot trust them. That is why we need to keep the encrypting discipline.
 
 The public key fingerprint is:
 
@@ -30,6 +29,7 @@ Please include:
 - affected component (proxy engine, TLS/CA, update, Electron IPC, plugins);
 - logs if relevant, with tokens and personal data removed;
 - impact assessment if you have one.
+- your public key as an attachment `.asc`, if you want me to reply encrypted
 
 ## Scope
 
@@ -48,17 +48,18 @@ Out of scope:
 
 - vulnerabilities in third-party dependencies (report them upstream, but tell us
   if dev-sidecar needs a version bump);
-- issues that require the user to disable TLS verification (`proxy.verifySsl=false`);
+- issues that require the user to disable TLS verification (`proxy.verifySsl=false`). The user's security can never be the cost of the network access;
 - local privilege escalation unrelated to the proxy logic.
 
 ## Response
 
-There is no fixed SLA and no guaranteed fix deadline. We will acknowledge a
-report as soon as we can, share our assessment, and schedule a fix based on
-severity and the release plan. There is no bug bounty, but we are happy to
-credit reporters in the release notes unless you prefer to stay anonymous.
+There is no fixed SLA and no guaranteed fix deadline. We will acknowledge a report as soon as we can, share our assessment, and schedule a fix based on severity and the release plan. There is no bug bounty, but we are happy to credit reporters in the release notes unless you prefer to stay anonymous. If the issue is critical and we have not fix it for 90 days, you can publish that to warn our users.
 
 ## PGP public key
+
+The key may be changed, so you need to always refer to the latest key. If we lose the private key or the password, we may generate a new key, commit here and request you to report again.
+
+**ATTENTION:** only the maintainer's changes for the key can be trusted! Other changes should be considered as attack!
 
 ```
 -----BEGIN PGP PUBLIC KEY BLOCK-----
