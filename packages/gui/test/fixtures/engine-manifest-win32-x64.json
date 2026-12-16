@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "version": "0.3.0",
+  "platform": "win32-x64",
+  "archiveSha256": "2e3f67ab3f502b8eb79ad1dd9f827cb07642f9568e384b212043bd09640d8b75",
+  "archiveSize": 9022783,
+  "treeSha256": "3582c989005224607976b8b85748359d5aa966368800168d1e5b6047cd931446",
+  "signature": "EbiPLasfBgvqO1I5Wvg9eJrMlqKMcyHvhzBkT6iYYF5RL-hevbeoBfXgTFAX6_rCDaL2lGHanvGa48RMnbzrCg"
+}

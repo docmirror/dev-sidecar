@@ -26,7 +26,7 @@
     "postinstall": "node -e \"if (!process.env.CI) { try { require('node:child_process').execFileSync(process.execPath, [require.resolve('electron-builder/cli.js'), 'install-app-deps'], { stdio: 'inherit' }) } catch (e) { console.warn('[postinstall] install-app-deps 失败，已跳过（可手动重跑）:', e.message) } }\"",
     "postuninstall": "pnpm exec electron-builder install-app-deps",
     "gen:kernel-info": "node scripts/gen-kernel-info.mjs",
-    "sync:evolve-hashes": "node scripts/sync-evolve-hashes.mjs"
+    "test:evolve": "node --test test/evolve-engine.test.mjs"
   },
   "dependencies": {
     "@blue-frontier/dev-sidecar": "workspace:*",

@@ -108,11 +108,11 @@ export function verifyLicenseToken (token, { now = Date.now(), deviceId = getDev
     return fail('INVALID_TOKEN', '许可证签名无效，请重新激活')
   }
   if (
-    !payload || payload.v !== 1 ||
-    typeof payload.lid !== 'string' || !payload.lid ||
-    typeof payload.did !== 'string' || !/^[0-9a-f]{64}$/.test(payload.did) ||
-    typeof payload.plan !== 'string' ||
-    !Number.isFinite(payload.iat) || !Number.isFinite(payload.exp)
+    !payload || payload.v !== 1
+    || typeof payload.lid !== 'string' || !payload.lid
+    || typeof payload.did !== 'string' || !/^[0-9a-f]{64}$/.test(payload.did)
+    || typeof payload.plan !== 'string'
+    || !Number.isFinite(payload.iat) || !Number.isFinite(payload.exp)
   ) {
     return fail('INVALID_TOKEN', '许可证字段不完整，请重新激活')
   }
@@ -157,7 +157,7 @@ export function getLicenseStatus () {
 function writeLicenseFile (token) {
   const file = licenseFilePath()
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify({ token, savedAt: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 })
+  fs.writeFileSync(file, `${JSON.stringify({ token, savedAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 })
   try {
     fs.chmodSync(file, 0o600)
   } catch {}
@@ -223,5 +223,19 @@ export async function fetchEngineZip (platformKey, token) {
     } catch {}
     throw new Error(`下载引擎失败：${message}`)
   }
-  return Buffer.from(await res.arrayBuffer())
+  const encodedManifest = res.headers.get('x-engine-manifest')
+  if (!encodedManifest) {
+    throw new Error('引擎下载响应缺少签名清单，已拒绝该文件')
+  }
+  let manifest
+  try {
+    manifest = JSON.parse(Buffer.from(encodedManifest, 'base64url').toString('utf8'))
+  } catch {
+    throw new Error('引擎签名清单无法解析，已拒绝该文件')
+  }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new Error('引擎签名清单格式无效，已拒绝该文件')
+  }
+  const zip = Buffer.from(await res.arrayBuffer())
+  return { zip, manifest }
 }
