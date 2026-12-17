@@ -209,12 +209,13 @@ export async function activateLicense (code) {
 
 export async function fetchEngineZip (platformKey, token) {
   const endpoint = String(process.env.DS_EVOLVE_ENGINE_ENDPOINT || DEFAULT_ENGINE_ENDPOINT).trim()
-  const baseUrl = `${endpoint}?platform=${encodeURIComponent(platformKey)}`
-  const fetchLicensed = async (url, label) => {
+  const fetchLicensed = async (action, label) => {
     let res
     try {
-      res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, platform: platformKey, action }),
         signal: AbortSignal.timeout(120000),
       })
     } catch (e) {
@@ -234,7 +235,7 @@ export async function fetchEngineZip (platformKey, token) {
     return res
   }
 
-  const manifestRes = await fetchLicensed(`${baseUrl}&manifest=1`, '获取引擎签名清单')
+  const manifestRes = await fetchLicensed('manifest', '获取引擎签名清单')
   let manifestPayload
   try {
     manifestPayload = await manifestRes.json()
@@ -246,7 +247,7 @@ export async function fetchEngineZip (platformKey, token) {
     throw new Error('引擎签名清单格式无效，已拒绝该文件')
   }
 
-  const zipRes = await fetchLicensed(baseUrl, '下载引擎')
+  const zipRes = await fetchLicensed('download', '下载引擎')
   const zip = Buffer.from(await zipRes.arrayBuffer())
   return { zip, manifest }
 }
