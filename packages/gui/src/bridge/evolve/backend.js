@@ -1,5 +1,5 @@
 // Evolve：引擎不在本仓库内，安装包也不携带引擎。
-// 用户激活订阅后，GUI 通过激活服务下载经 Ed25519 签名清单校验的 V8 字节码引擎到用户缓存目录，
+// 用户激活订阅后，GUI 通过激活服务下载经 ML-DSA-65 签名清单校验的 V8 字节码引擎到用户缓存目录，
 // 之后复用 Electron 自带的 Node 运行时（ELECTRON_RUN_AS_NODE=1）启动引擎。
 import { spawn } from 'node:child_process'
 import { activateLicense, getLicenseStatus } from './license-client.js'

@@ -23,10 +23,10 @@ function signWithTestKey (manifest, privateKey) {
   return { ...manifest, signature }
 }
 
-test('真实 v0.3.0 清单能通过内置公钥验签', () => {
+test('真实 v0.4.0 清单能通过内置公钥验签', () => {
   const checked = verifyEngineManifest(fixture, { platformKey: 'win32-x64' })
   assert.equal(checked.ok, true)
-  assert.equal(checked.manifest.version, '0.3.0')
+  assert.equal(checked.manifest.version, '0.4.0')
 })
 
 test('清单被篡改、平台不符或签名非法时拒绝', () => {
@@ -47,14 +47,15 @@ test('zip 哈希与大小必须和签名清单一致', () => {
 
 test('目录树复核拒绝篡改，并校验最低版本', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-evolve-verify-'))
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ml-dsa-65')
   try {
     fs.mkdirSync(path.join(dir, 'bin'))
     fs.writeFileSync(path.join(dir, 'bin', 'evolve.cjs'), 'console.log("engine")\n')
     const treeSha256 = computeTreeSha256(dir)
     const manifest = signWithTestKey({
-      schema: 1,
-      version: '0.3.0',
+      schema: 2,
+      algorithm: 'ML-DSA-65',
+      version: '0.4.0',
       platform: 'win32-x64',
       archiveSha256: 'a'.repeat(64),
       archiveSize: 10,

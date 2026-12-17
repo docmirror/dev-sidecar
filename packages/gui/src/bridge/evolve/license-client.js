@@ -6,9 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const LICENSE_PUBLIC_KEY_SPKI_BASE64 = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJJKxIGZ+bjiqKcCZO8DqT3TQKtWv8DhwzzqD/iecLvXyuDY0RsHIKIbYrbIeI9920UQlSJ+MOxN3hUp6yffBRg=='
+const LICENSE_PUBLIC_KEY_SPKI_BASE64 = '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'
 const DEFAULT_LICENSE_ENDPOINT = 'https://evolve-activate.bestar.de5.net/api/license'
 const DEFAULT_ENGINE_ENDPOINT = 'https://evolve-activate.bestar.de5.net/api/engine'
+const LICENSE_TOKEN_VERSION = 'v2'
+const LICENSE_SIGNATURE_ALGORITHM = 'ML-DSA-65'
+const LICENSE_SIGNATURE_BYTES = 3309
 const LICENSE_FILE = 'evolve-license.json'
 
 let cachedPublicKey = null
@@ -16,11 +19,15 @@ let cachedDeviceId = null
 
 function publicKey () {
   if (!cachedPublicKey) {
-    cachedPublicKey = crypto.createPublicKey({
+    const key = crypto.createPublicKey({
       key: Buffer.from(LICENSE_PUBLIC_KEY_SPKI_BASE64, 'base64'),
       format: 'der',
       type: 'spki',
     })
+    if (key.asymmetricKeyType !== 'ml-dsa-65') {
+      throw new Error(`许可证验签公钥必须是 ${LICENSE_SIGNATURE_ALGORITHM}`)
+    }
+    cachedPublicKey = key
   }
   return cachedPublicKey
 }
@@ -82,7 +89,7 @@ export function verifyLicenseToken (token, { now = Date.now(), deviceId = getDev
     return fail('INVALID_TOKEN', '许可证无效或已损坏，请重新激活')
   }
   const parts = token.split('.')
-  if (parts.length !== 3 || parts[0] !== 'v1') {
+  if (parts.length !== 3 || parts[0] !== LICENSE_TOKEN_VERSION) {
     return fail('INVALID_TOKEN', '许可证格式不正确，请重新激活')
   }
   let payload
@@ -95,10 +102,10 @@ export function verifyLicenseToken (token, { now = Date.now(), deviceId = getDev
   }
   let valid = false
   try {
-    valid = crypto.verify(
-      'sha256',
+    valid = signature.length === LICENSE_SIGNATURE_BYTES && crypto.verify(
+      null,
       Buffer.from(`${parts[0]}.${parts[1]}`),
-      { key: publicKey(), dsaEncoding: 'ieee-p1363' },
+      publicKey(),
       signature,
     )
   } catch {
@@ -108,7 +115,7 @@ export function verifyLicenseToken (token, { now = Date.now(), deviceId = getDev
     return fail('INVALID_TOKEN', '许可证签名无效，请重新激活')
   }
   if (
-    !payload || payload.v !== 1
+    !payload || payload.v !== 2
     || typeof payload.lid !== 'string' || !payload.lid
     || typeof payload.did !== 'string' || !/^[0-9a-f]{64}$/.test(payload.did)
     || typeof payload.plan !== 'string'

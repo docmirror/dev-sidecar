@@ -1,15 +1,17 @@
-// ds-evolve 引擎的信任根：GUI 内置 Ed25519 公钥，只信任用对应私钥签名的引擎清单。
+// ds-evolve 引擎的信任根：GUI 内置 ML-DSA-65（FIPS 204）公钥，只信任用对应私钥签名的引擎清单。
 // 清单绑定平台、版本、zip 哈希与解压后的目录树哈希；私钥只在 ds-evolve 发布流水线持有，
 // 激活服务只转发签名清单与引擎包，无法伪造或替换可执行字节码。
-// 清单签名格式：base64url(ed25519(canonicalEngineManifest(manifest)))，无额外哈希算法。
+// 清单签名格式：base64url(ML-DSA-65(canonicalEngineManifest(manifest)))，签名 3309 字节。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const ENGINE_PUBLIC_KEY_SPKI_BASE64 = 'MCowBQYDK2VwAyEALIXVa4dbgGZ+mnpMdqsHpxwrZ8fXleKxt8ulkFpCUV8='
-export const ENGINE_MANIFEST_SCHEMA = 1
-export const MIN_ENGINE_VERSION = '0.3.0'
+export const ENGINE_PUBLIC_KEY_SPKI_BASE64 = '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'
+export const ENGINE_MANIFEST_SCHEMA = 2
+export const ENGINE_SIGNATURE_ALGORITHM = 'ML-DSA-65'
+export const MIN_ENGINE_VERSION = '0.4.0'
 
+const SIGNATURE_BYTES = 3309
 const HASH_RE = /^[0-9a-f]{64}$/
 const PLATFORM_RE = /^[a-z0-9]+-[a-z0-9]+$/
 const VERSION_RE = /^[a-z0-9][\w.+-]{0,63}$/i
@@ -24,8 +26,8 @@ function publicKey () {
       format: 'der',
       type: 'spki',
     })
-    if (key.asymmetricKeyType !== 'ed25519') {
-      throw new Error('内置引擎验签公钥必须是 Ed25519')
+    if (key.asymmetricKeyType !== 'ml-dsa-65') {
+      throw new Error('内置引擎验签公钥必须是 ML-DSA-65')
     }
     cachedPublicKey = key
   }
@@ -48,9 +50,12 @@ export function compareEngineVersions (a, b) {
 }
 
 export function canonicalEngineManifest (manifest) {
-  const { schema, version, platform, archiveSha256, archiveSize, treeSha256 } = manifest || {}
+  const { schema, algorithm, version, platform, archiveSha256, archiveSize, treeSha256 } = manifest || {}
   if (schema !== ENGINE_MANIFEST_SCHEMA) {
     throw new Error(`不支持的引擎清单 schema: ${schema}`)
+  }
+  if (algorithm !== ENGINE_SIGNATURE_ALGORITHM) {
+    throw new Error(`不支持的引擎签名算法: ${algorithm}`)
   }
   if (typeof version !== 'string' || !VERSION_RE.test(version)) {
     throw new Error(`引擎清单 version 非法: ${version}`)
@@ -68,8 +73,9 @@ export function canonicalEngineManifest (manifest) {
     throw new Error('引擎清单 treeSha256 非法')
   }
   return [
-    'ds-evolve-engine-v1',
+    'ds-evolve-engine-v2',
     `schema=${schema}`,
+    `algorithm=${algorithm}`,
     `version=${version}`,
     `platform=${platform}`,
     `archiveSha256=${archiveSha256}`,
@@ -100,7 +106,7 @@ export function verifyEngineManifest (manifest, {
   } catch {
     return { ok: false, error: '引擎清单签名格式非法' }
   }
-  if (signature.length !== 64) {
+  if (signature.length !== SIGNATURE_BYTES) {
     return { ok: false, error: '引擎清单签名长度非法' }
   }
   let valid = false
@@ -108,6 +114,9 @@ export function verifyEngineManifest (manifest, {
     const key = keyOverride == null
       ? publicKey()
       : (keyOverride instanceof crypto.KeyObject ? keyOverride : crypto.createPublicKey(keyOverride))
+    if (key.asymmetricKeyType !== 'ml-dsa-65') {
+      throw new Error('验签公钥类型不是 ML-DSA-65')
+    }
     valid = crypto.verify(null, Buffer.from(canonical, 'utf8'), key, signature)
   } catch {
     valid = false
