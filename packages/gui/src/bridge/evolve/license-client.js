@@ -209,40 +209,44 @@ export async function activateLicense (code) {
 
 export async function fetchEngineZip (platformKey, token) {
   const endpoint = String(process.env.DS_EVOLVE_ENGINE_ENDPOINT || DEFAULT_ENGINE_ENDPOINT).trim()
-  const url = `${endpoint}?platform=${encodeURIComponent(platformKey)}`
-  let res
-  try {
-    res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(120000),
-    })
-  } catch (e) {
-    const reason = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? '请求超时' : (e.message || '网络错误')
-    throw new Error(`无法连接引擎下载服务（${reason}）`)
-  }
-  if (!res.ok) {
-    let message = `HTTP ${res.status}`
+  const baseUrl = `${endpoint}?platform=${encodeURIComponent(platformKey)}`
+  const fetchLicensed = async (url, label) => {
+    let res
     try {
-      const data = await res.json()
-      if (data && data.message) {
-        message = data.message
-      }
-    } catch {}
-    throw new Error(`下载引擎失败：${message}`)
+      res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(120000),
+      })
+    } catch (e) {
+      const reason = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? '请求超时' : (e.message || '网络错误')
+      throw new Error(`无法连接引擎下载服务（${reason}）`)
+    }
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`
+      try {
+        const data = await res.json()
+        if (data && data.message) {
+          message = data.message
+        }
+      } catch {}
+      throw new Error(`${label}失败：${message}`)
+    }
+    return res
   }
-  const encodedManifest = res.headers.get('x-engine-manifest')
-  if (!encodedManifest) {
-    throw new Error('引擎下载响应缺少签名清单，已拒绝该文件')
-  }
-  let manifest
+
+  const manifestRes = await fetchLicensed(`${baseUrl}&manifest=1`, '获取引擎签名清单')
+  let manifestPayload
   try {
-    manifest = JSON.parse(Buffer.from(encodedManifest, 'base64url').toString('utf8'))
+    manifestPayload = await manifestRes.json()
   } catch {
     throw new Error('引擎签名清单无法解析，已拒绝该文件')
   }
+  const manifest = manifestPayload && manifestPayload.manifest
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     throw new Error('引擎签名清单格式无效，已拒绝该文件')
   }
-  const zip = Buffer.from(await res.arrayBuffer())
+
+  const zipRes = await fetchLicensed(baseUrl, '下载引擎')
+  const zip = Buffer.from(await zipRes.arrayBuffer())
   return { zip, manifest }
 }
