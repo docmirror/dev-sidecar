@@ -45,8 +45,6 @@ function getMetaInfo (config, fallbackId) {
 }
 
 function emitConfigChanged () {
-  // 配置变更后同步原生主题：用户在设置页切换 dark/light/system 时，
-  // 除了渲染进程的 CSS（由 setting.vue 处理），原生标题栏也要跟着变。
   applyAppThemeToNative()
   if (currentWin) {
     currentWin.webContents.send('config.changed')
