@@ -4,6 +4,7 @@ import Node from '../pages/plugin/node'
 import Overwall from '../pages/plugin/overwall'
 import Pip from '../pages/plugin/pip'
 import Xget from '../pages/plugin/xget.vue'
+import BaiduSpeedup from '../pages/plugin/baidu-speedup.vue'
 import FreeEye from '../pages/plugin/free-eye.vue'
 import Evolve from '../pages/plugin/evolve.vue'
 import WebDiagnostics from '../pages/plugin/web-diagnostics.vue'
@@ -30,6 +31,7 @@ const routes = [
   { path: '/plugin/git', component: Git },
   { path: '/plugin/pip', component: Pip },
   { path: '/plugin/xget', component: Xget },
+  { path: '/plugin/baidu-speedup', component: BaiduSpeedup },
   { path: '/plugin/free-eye', component: FreeEye },
   { path: '/plugin/evolve', component: Evolve },
   { path: '/plugin/web-diagnostics', component: WebDiagnostics },
