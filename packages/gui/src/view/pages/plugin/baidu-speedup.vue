@@ -28,6 +28,12 @@ export default defineComponent({
       setting.duration = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 86400) : 300
     },
     async applyAfter () {
+      const enabled = this.config.plugin.baidu_speedup.enabled === true
+      if (enabled) {
+        await this.$api.plugin.baidu_speedup.start()
+      } else {
+        await this.$api.plugin.baidu_speedup.close()
+      }
       if (this.status.server?.enabled) {
         await this.$api.server.restart()
         this.$message.success('百度网盘提速规则已生效')
