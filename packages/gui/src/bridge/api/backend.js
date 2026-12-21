@@ -14,6 +14,7 @@ const pk = require('../../../package.json')
 import configLoader from '@blue-frontier/dev-sidecar/src/config/local-config-loader.js'
 import loggerFactory from '@blue-frontier/dev-sidecar/src/utils/util.logger.js'
 import log from '../../utils/util.log.gui.js'
+import { applyAppThemeToNative } from '../../utils/util.native-theme.js'
 import dateUtil from '@blue-frontier/dev-sidecar/src/utils/util.date.js'
 import coreConfig from '@blue-frontier/dev-sidecar/src/config/index.js'
 import serviceGroup from '@blue-frontier/dev-sidecar/src/service-group.js'
@@ -44,6 +45,7 @@ function getMetaInfo (config, fallbackId) {
 }
 
 function emitConfigChanged () {
+  applyAppThemeToNative()
   if (currentWin) {
     currentWin.webContents.send('config.changed')
   }
