@@ -607,22 +607,14 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
   }
   winIsHidden = !!startHideWindow
 
-  // 启动阶段（初次布局/居中）触发的 resize 不写回配置，避免覆盖上次保存的尺寸
-  let canSaveWindowSize = false
-  const enableWindowSizeSave = () => {
-    canSaveWindowSize = true
-  }
-  win.once('ready-to-show', () => {
-    setTimeout(enableWindowSizeSave, 300)
-  })
-  setTimeout(enableWindowSizeSave, 2000)
+  // 启动阶段（初次布局/居中/恢复上次尺寸）及之后的 resize 都写回配置
   win.on('resize', () => {
-    if (canSaveWindowSize) {
+    if (win) {
       scheduleSaveWindowSize(win)
     }
   })
   win.on('close', () => {
-    if (canSaveWindowSize) {
+    if (win) {
       flushWindowSizeSave(win)
     }
   })
