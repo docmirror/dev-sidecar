@@ -8,6 +8,34 @@ import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { appliedTheme, initTheme, getAntThemeConfig } from './composables/theme'
 import { installOverlayGuard } from './utils/overlay-guard'
 
+const MENU_OPEN_KEYS_STORAGE_KEY = 'ds:menu:openKeys'
+const DEFAULT_MENU_OPEN_KEYS = ['/plugin']
+
+function loadMenuOpenKeys () {
+  try {
+    const raw = localStorage.getItem(MENU_OPEN_KEYS_STORAGE_KEY)
+    if (raw) {
+      const stored = JSON.parse(raw)
+      if (Array.isArray(stored) && stored.every(key => typeof key === 'string')) {
+        return stored
+      }
+    }
+  } catch (e) {
+    console.warn('读取菜单展开状态失败:', e)
+  }
+  return [...DEFAULT_MENU_OPEN_KEYS]
+}
+
+function saveMenuOpenKeys (keys) {
+  try {
+    if (Array.isArray(keys) && keys.every(key => typeof key === 'string')) {
+      localStorage.setItem(MENU_OPEN_KEYS_STORAGE_KEY, JSON.stringify(keys))
+    }
+  } catch (e) {
+    console.warn('保存菜单展开状态失败:', e)
+  }
+}
+
 export default {
   name: 'App',
 
@@ -29,7 +57,7 @@ export default {
       config: undefined,
       configReadyPromise: null,
       selectedKeys: [],
-      openKeys: ['/plugin'],
+      openKeys: loadMenuOpenKeys(),
       menus: [],
       hideSearchBar: true,
       searchBarIsFocused: false,
@@ -144,6 +172,15 @@ export default {
         options: profiles.personalHistory || [],
         placeholder: personal.url ? '暂无可用版本（请重载远程配置）' : '未配置个人远程地址',
       }
+    },
+  },
+
+  watch: {
+    openKeys: {
+      deep: true,
+      handler (keys) {
+        saveMenuOpenKeys(keys)
+      },
     },
   },
 

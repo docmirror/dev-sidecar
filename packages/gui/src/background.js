@@ -507,6 +507,62 @@ function loadAppIcon () {
   return nativeImage.createEmpty()
 }
 
+const WINDOW_SIZE_SAVE_DELAY = 400
+let windowSizeSaveTimer = null
+
+function clearWindowSizeSaveTimer () {
+  if (windowSizeSaveTimer) {
+    clearTimeout(windowSizeSaveTimer)
+    windowSizeSaveTimer = null
+  }
+}
+
+/**
+ * 保存窗口当前尺寸到配置。
+ * 仅在普通窗口状态下保存，避免最大化/最小化/全屏时把异常尺寸写进配置。
+ */
+async function saveWindowSize (targetWin) {
+  if (!targetWin || targetWin.isDestroyed()) {
+    return
+  }
+  try {
+    if (targetWin.isMaximized() || targetWin.isMinimized() || targetWin.isFullScreen()) {
+      return
+    }
+    const bounds = targetWin.getBounds()
+    const width = Math.round(bounds.width)
+    const height = Math.round(bounds.height)
+    if (!width || !height) {
+      return
+    }
+    const config = DevSidecar.api.config.get()
+    if (!config.app) {
+      config.app = {}
+    }
+    const current = config.app.windowSize || {}
+    if (current.width === width && current.height === height) {
+      return
+    }
+    config.app.windowSize = { ...current, width, height }
+    await DevSidecar.api.config.save(config)
+  } catch (e) {
+    log.warn('保存窗口尺寸失败:', e)
+  }
+}
+
+function scheduleSaveWindowSize (targetWin) {
+  clearWindowSizeSaveTimer()
+  windowSizeSaveTimer = setTimeout(() => {
+    windowSizeSaveTimer = null
+    saveWindowSize(targetWin)
+  }, WINDOW_SIZE_SAVE_DELAY)
+}
+
+function flushWindowSizeSave (targetWin) {
+  clearWindowSizeSaveTimer()
+  return saveWindowSize(targetWin)
+}
+
 function createWindow (startHideWindow, autoQuitIfError = true) {
   // Create the browser window.
   const windowSize = DevSidecar.api.config.get().app.windowSize || {}
@@ -550,6 +606,18 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
     return false
   }
   winIsHidden = !!startHideWindow
+
+  // 启动阶段（初次布局/居中/恢复上次尺寸）及之后的 resize 都写回配置
+  win.on('resize', () => {
+    if (win) {
+      scheduleSaveWindowSize(win)
+    }
+  })
+  win.on('close', () => {
+    if (win) {
+      flushWindowSizeSave(win)
+    }
+  })
 
   Menu.setApplicationMenu(null)
   win.setMenu(null)
@@ -677,6 +745,7 @@ function createWindow (startHideWindow, autoQuitIfError = true) {
 
 async function beforeQuit () {
   log.info('before quit')
+  await flushWindowSizeSave(win)
   return DevSidecar.api.shutdown()
 }
 async function quit (reason) {
